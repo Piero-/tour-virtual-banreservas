@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { learnScorecardAliases, matchScorecardTeam, readScorecard, readSimulatorCard } from "./scorecard-ocr";
 import { focusScorecardImage, refineScorecardGrid, readScrambleAtlas, recognizeSimulatorDigits, recognizeSimulatorNames, simulatorAtlas, simulatorGrid } from "./simulator-ocr";
 import { bindPhotoImportEvents } from "./photo-import-events";
-import { validateVisionCard, visionPhoto, visionValidationMessage } from "./scorecard-vision";
+import { readVisionPhoto, visionValidationMessage } from "./scorecard-vision";
 import { PHOTO_ACCEPT, MAX_PHOTO_BYTES, isSupportedPhoto, supportedPhotoMime, normalizeMobilePhoto } from "./mobile-photo.js";
 
 const holeOptions = [...Array.from({ length: 7 }, (_, i) => [9 - i, `+${9 - i}`]), [2, "D. Bogey (+2)"], [1, "Bogey (+1)"], [0, "Par (E)"], [-1, "Birdie (-1)"], [-2, "Eagle (-2)"], [-3, "Albatross (-3)"]];
@@ -160,11 +160,12 @@ export default function ScorecardImport({ mobileCameraSlot }) {
             setProgress(10);
             const timer = setInterval(() => setProgress(value => Math.min(85, (value ?? 10) + 3)), 1500);
             try {
-              const photo = await visionPhoto(file);
-              const response = await window.requestScorecardVision(photo, AbortSignal.timeout(100_000));
-              const payload = await response.json().catch(() => null);
+              const { response, payload, cards } = await readVisionPhoto(file, {
+                request: (photo, signal) => window.requestScorecardVision(photo, signal),
+                focus: focusPhoto,
+                onFocus: () => setStatus(`Verificando columnas de la foto ${index + 1} con visión…`),
+              });
               if (response.ok) {
-                const cards = validateVisionCard(payload);
                 if (cards.some(card => card.score)) {
                   setEntries(items => [...items, ...cards.map((result, groupIndex) => {
                     const match = !result.issue ? matchScorecardTeam(result.names, context.teams, aliases) : null;

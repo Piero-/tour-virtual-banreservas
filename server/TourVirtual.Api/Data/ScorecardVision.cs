@@ -56,6 +56,11 @@ public sealed class ScorecardVision(IHttpClientFactory clients, IConfiguration c
                 Return par for holes 1..18, excluding OUT, IN and total columns.
                 Consecutive scramble players sharing identical strokes form one group (usually three players).
                 Transcribe one shared strokes array per group in hole order 1..18. A dash/blank is null (not played).
+                Carefully distinguish white cells containing dark digits from empty cells containing dashes.
+                White cells are not automatically par or skipped. Read their printed strokes too.
+                Hole 9 is immediately BEFORE OUT; hole 18 is immediately BEFORE IN. Do not omit either.
+                Align each stroke with its numbered hole heading; OUT/IN are subtotals, never hole entries.
+                Check every numbered column against the repeated teammate rows before returning the reading.
                 Read white digits in red, blue, gold or black cells as strokes, not score deltas.
                 Copy printed OUT, IN, gross and signed relative total; null when absent or illegible.
                 Do not calculate, repair, or invent printed values to make sums match.

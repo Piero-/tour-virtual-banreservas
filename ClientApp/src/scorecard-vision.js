@@ -47,3 +47,19 @@ export function visionValidationMessage(payload, cards) {
 export async function visionPhoto(file) {
   return normalizeMobilePhoto(file);
 }
+
+export async function readVisionPhoto(file, { request, focus, onFocus = () => {}, prepare = visionPhoto }) {
+  const read = async photo => {
+    const response = await request(await prepare(photo), AbortSignal.timeout(100_000));
+    const payload = await response.json().catch(() => null);
+    return { response, payload, cards: response.ok ? validateVisionCard(payload) : [] };
+  };
+  const first = await read(file);
+  if (!first.response.ok || first.cards.some(card => card.score) || !Array.isArray(first.payload?.groups)) return first;
+  let focused;
+  try { focused = await focus(file); } catch { return first; }
+  if (focused === file) return first;
+  onFocus();
+  // One new visual reading, never an arithmetic repair or a retry of an API failure.
+  return read(focused);
+}

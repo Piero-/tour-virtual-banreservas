@@ -118,7 +118,11 @@ requests use `store: false`. Standard provider data policies still apply.
 The client validates gross/OUT/IN/relative totals and calculates played-hole par
 and the last three played holes. It never applies a score without the existing
 import confirmation flow. When vision is unavailable, it falls back to local OCR
-and shows the reason. Requests are not automatically retried.
+and shows the reason. If a successful vision response contains no valid group,
+the client can request one additional reading of the detected, perspective-corrected
+scorecard crop. This can incur one extra vision charge per photo and counts toward
+the request limit. API/network failures are not automatically retried. Totals are
+never repaired by adding inferred strokes.
 The backend allows two simultaneous requests and 60 photos per user per hour
 per server instance (in-memory limit, resets on restart). Set provider project
 spending controls separately; this is not a dollar spending cap.

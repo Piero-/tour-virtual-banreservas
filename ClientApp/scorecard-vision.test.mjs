@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateVisionCard, visionValidationMessage } from "./src/scorecard-vision.js";
+import { validateVisionCard, visionValidationMessage, readVisionPhoto } from "./src/scorecard-vision.js";
 
 const par = [4,4,3,4,5,4,4,3,5,4,3,5,4,3,4,5,4,4];
 const strokes = [null,4,3,3,4,null,null,3,4,null,3,5,3,3,null,4,null,4];
@@ -51,4 +51,43 @@ test("validation diagnostics distinguish missing tables from specific total mism
   assert.match(visionValidationMessage(payload,cards),/Visión respondió/);
   assert.match(visionValidationMessage({par,groups:[]},[]),/no identificó/);
   assert.match(visionValidationMessage(null,[]),/formato inválido/);
+});
+
+test("incomplete strokes get one fresh cropped reading, never four invented strokes", async () => {
+  const original = {name:"phone.png"}, cropped = {name:"crop.png"};
+  const missing = {...group,strokes:strokes.map((n,i)=>i===17?null:n)};
+  const bad = {par,groups:[missing]};
+  assert.match(validateVisionCard(bad)[0].issue,/39.*43/);
+  const requests=[];
+  let notices=0;
+  const options={prepare:async file=>file,focus:async file=>{assert.equal(file,original);return cropped;},
+    onFocus:()=>notices++,request:async photo=>{
+      requests.push(photo);
+      return {ok:true,json:async()=>requests.length===1?bad:{par,groups:[group]}};
+    }};
+  const result=await readVisionPhoto(original,options);
+  assert.deepEqual(requests,[original,cropped]);assert.equal(notices,1);
+  assert.equal(result.cards[0].score,"-5");assert.equal(result.cards[0].issue,"");
+  requests.length=0;
+  const stillBad=await readVisionPhoto(original,{...options,request:async photo=>{
+    requests.push(photo);return {ok:true,json:async()=>bad};
+  }});
+  assert.equal(requests.length,2);assert.equal(stillBad.cards[0].score,"");
+  assert.match(stillBad.cards[0].issue,/39.*43/);
+});
+
+test("valid groups, failed API requests and undetected crops never incur a second call", async () => {
+  for(const payload of [{par,groups:[group]},{par,groups:[group,{...group,gross:44}]}]) {
+    let calls=0;
+    await readVisionPhoto({}, {prepare:async file=>file,request:async()=>{calls++;return {ok:true,json:async()=>payload};},
+      focus:()=>{throw Error('Must not crop a valid reading');}});
+    assert.equal(calls,1);
+  }
+  for(const ok of [true,false]) {
+    let calls=0;
+    const original={};
+    await readVisionPhoto(original,{prepare:async file=>file,request:async()=>{calls++;return {ok,json:async()=>({par,groups:[{...group,gross:44}]})};},
+      focus:async file=>file});
+    assert.equal(calls,1);
+  }
 });
