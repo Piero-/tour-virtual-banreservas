@@ -103,7 +103,16 @@ OPENAI_VISION_MODEL=gpt-5.4-mini
 ```
 
 The model variable is optional. The API key needs Responses write access.
-Photo imports send a JPEG (maximum edge 2000 pixels) to OpenAI through an
+Photo imports accept JPG/JPEG/JFIF, PNG, HEIC/HEIF, WebP, AVIF, GIF and BMP
+(up to 40 MB and 80 megapixels). The browser applies orientation, flattens
+transparency on white and normalizes color into sRGB PNG, with high-quality
+JPEG fallback for large outputs (maximum edge 2000 pixels, upload up to 8 MB).
+Both vision and local OCR receive this same normalized image. Unsupported
+HEIC/HEIF browser decoding falls back to the lazily loaded
+[heic-to 1.6.7](https://github.com/hoppergee/heic-to) converter (LGPL-3.0;
+license distributed at `/heic-to-license.txt`). RAW and damaged files are not
+supported; some device-specific variants may still require exporting to JPG.
+Photo imports send the normalized image to OpenAI through an
 authenticated backend endpoint. Images and upstream responses are not logged;
 requests use `store: false`. Standard provider data policies still apply.
 The client validates gross/OUT/IN/relative totals and calculates played-hole par

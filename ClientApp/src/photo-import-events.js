@@ -1,8 +1,10 @@
+import { isSupportedPhoto, supportedPhotoMime } from "./mobile-photo.js";
+
 export function bindPhotoImportEvents(target, { enabled, importFiles }) {
   const images = transfer => {
-    const items = [...(transfer?.items ?? [])].filter(item => item.kind === "file" && item.type.startsWith("image/"))
-      .map(item => item.getAsFile()).filter(Boolean);
-    return items.length ? items : [...(transfer?.files ?? [])].filter(file => file.type.startsWith("image/"));
+    const items = [...(transfer?.items ?? [])].filter(item => item.kind === "file")
+      .map(item => item.getAsFile()).filter(isSupportedPhoto);
+    return items.length ? items : [...(transfer?.files ?? [])].filter(isSupportedPhoto);
   };
   const receive = event => {
     if (!enabled()) return;
@@ -14,7 +16,8 @@ export function bindPhotoImportEvents(target, { enabled, importFiles }) {
   };
   const dragOver = event => {
     if (!enabled()) return;
-    if ([...(event.dataTransfer?.items ?? [])].some(item => item.kind === "file" && item.type.startsWith("image/"))) {
+    if ([...(event.dataTransfer?.items ?? [])].some(item => item.kind === "file" && (supportedPhotoMime(item.type) || isSupportedPhoto(item.getAsFile?.()))) ||
+      [...(event.dataTransfer?.files ?? [])].some(isSupportedPhoto)) {
       event.preventDefault();
       event.dataTransfer.dropEffect = "copy";
     }

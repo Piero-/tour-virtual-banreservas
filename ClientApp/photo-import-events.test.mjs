@@ -3,6 +3,22 @@ import { test } from "node:test";
 import { bindPhotoImportEvents } from "./src/photo-import-events.js";
 
 const photo = { name: "photo.png", type: "image/png" };
+
+test("phone files with empty MIME import but non-images retain native paste/drop", () => {
+  const target = new EventTarget(), batches = [];
+  bindPhotoImportEvents(target, { enabled: () => true, importFiles: files => batches.push(files) });
+  for (const type of ["paste", "drop"]) {
+    const received = event(type, transfer([{name:"IMG.HEIC",type:""}]));
+    target.dispatchEvent(received);
+    assert.equal(received.defaultPrevented,true);
+  }
+  for (const type of ["paste", "drop", "dragover"]) {
+    const received = event(type, transfer([{name:"report.pdf",type:""}]));
+    target.dispatchEvent(received);
+    assert.equal(received.defaultPrevented,false);
+  }
+  assert.equal(batches.length,2);
+});
 const transfer = files => ({ files, items: files.map(file => ({
   kind: "file", type: file.type, getAsFile: () => file,
 })) });

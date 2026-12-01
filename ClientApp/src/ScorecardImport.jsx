@@ -3,13 +3,12 @@ import { createPortal } from "react-dom";
 import { learnScorecardAliases, matchScorecardTeam, readScorecard, readSimulatorCard } from "./scorecard-ocr";
 import { focusScorecardImage, refineScorecardGrid, readScrambleAtlas, recognizeSimulatorDigits, recognizeSimulatorNames, simulatorAtlas, simulatorGrid } from "./simulator-ocr";
 import { bindPhotoImportEvents } from "./photo-import-events";
-import { validateVisionCard, visionPhoto } from "./scorecard-vision";
+import { validateVisionCard, visionPhoto, visionValidationMessage } from "./scorecard-vision";
+import { PHOTO_ACCEPT, MAX_PHOTO_BYTES, isSupportedPhoto, supportedPhotoMime, normalizeMobilePhoto } from "./mobile-photo.js";
 
 const holeOptions = [...Array.from({ length: 7 }, (_, i) => [9 - i, `+${9 - i}`]), [2, "D. Bogey (+2)"], [1, "Bogey (+1)"], [0, "Par (E)"], [-1, "Birdie (-1)"], [-2, "Eagle (-2)"], [-3, "Albatross (-3)"]];
 const holes = [16, 17, 18];
 const holeLabels = { 16: "Hoyo 16", 17: "Hoyo 17", 18: "Hoyo 18" };
-const accepted = /\.(jpe?g|png|webp|bmp)$/i;
-const acceptedMime = /^image\/(jpeg|png|webp|bmp|x-ms-bmp)$/i;
 
 const readWords = data => (data.blocks || []).flatMap(block => block.paragraphs.flatMap(paragraph => paragraph.lines.flatMap(line => line.words)));
 
@@ -130,9 +129,9 @@ export default function ScorecardImport({ mobileCameraSlot }) {
     const context = importContext;
     if (!context) return;
     const selected = Array.from(collection);
-    const files = selected.filter(file => (accepted.test(file.name) || acceptedMime.test(file.type)) && file.size <= 25 * 1024 * 1024)
+    const files = selected.filter(file => isSupportedPhoto(file) && file.size <= MAX_PHOTO_BYTES)
       .slice(0, Math.max(0, 20 - pending.current.length));
-    setError(files.length !== selected.length ? "Hasta 20 fotos JPG, PNG, WebP o BMP, de 25 MB como máximo por foto." : "");
+    setError(files.length !== selected.length ? "Hasta 20 fotos JPG, PNG, HEIC/HEIF, WebP, AVIF, GIF o BMP, de 40 MB como máximo por foto." : "");
     if (!files.length) return;
     pending.current.push(...files);
     if (running.current) return;
@@ -148,11 +147,14 @@ export default function ScorecardImport({ mobileCameraSlot }) {
       let useVision = true;
       let index = 0;
       while (pending.current.length) {
-        const file = pending.current.shift();
-        setStatus(`Leyendo foto ${index + 1}…`);
+        let file = pending.current.shift();
+        let preparing = true;
+        setStatus(`Preparando foto ${index + 1}…`);
         setProgress(0);
         const id = ++nextId.current;
         try {
+          file = await normalizeMobilePhoto(file);
+          preparing = false;
           if (useVision && window.requestScorecardVision) {
             setStatus(`Analizando foto ${index + 1} con visi\u00f3n\u2026`);
             setProgress(10);
@@ -171,7 +173,7 @@ export default function ScorecardImport({ mobileCameraSlot }) {
                   })]);
                   continue;
                 }
-                setError("Visi\u00f3n no pudo verificar los totales; se est\u00e1 intentando con OCR local.");
+                setError(`${visionValidationMessage(payload, cards)} Se está intentando con OCR local.`);
               } else {
                 if ([401, 403].includes(response.status)) throw new Error("La sesi\u00f3n no est\u00e1 autorizada. Vuelve a iniciar sesi\u00f3n.");
                 useVision = false;
@@ -250,8 +252,9 @@ export default function ScorecardImport({ mobileCameraSlot }) {
             }
           }
           setEntries(items => [...items, { id, file: file.name, raw: recognized, result, match, teamId: match?.team.id || "", score: result.score, holes: result.holes }]);
-        } catch {
-          setEntries(items => [...items, { id, file: file.name, result: { issue: "No se pudo leer esta foto." }, raw: "", teamId: "", score: "", holes: {} }]);
+        } catch (failure) {
+          const issue = preparing ? failure.message : "No se pudo leer esta foto.";
+          setEntries(items => [...items, { id, file: file.name, result: { issue }, raw: "", teamId: "", score: "", holes: {} }]);
         } finally {
           setProgress(100);
           index++;
@@ -279,7 +282,7 @@ export default function ScorecardImport({ mobileCameraSlot }) {
       const items = await navigator.clipboard.read();
       const images = [];
       for (const item of items) {
-        const type = item.types.find(value => acceptedMime.test(value));
+        const type = item.types.find(supportedPhotoMime);
         if (!type) continue;
         const blob = await item.getType(type);
         images.push(new File([blob], `Foto pegada.${type === "image/jpeg" ? "jpg" : type.endsWith("bmp") ? "bmp" : type.split("/")[1]}`, { type }));
@@ -352,7 +355,7 @@ export default function ScorecardImport({ mobileCameraSlot }) {
       </div>
       {entries.length > 0 && <p className="scorecard-mobile-count">{entries.length} {entries.length === 1 ? "resultado" : "resultados"}{readyEntries.length > 0 && ` · ${readyEntries.length} ${readyEntries.length === 1 ? "listo" : "listos"}`}</p>}
       </div>
-      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/bmp" multiple hidden onChange={event => { void readFiles(event.target.files); event.target.value = ""; }} />
+      <input ref={input} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={event => { void readFiles(event.target.files); event.target.value = ""; }} />
       <button type="button" className={`scorecard-drop ${over ? "is-over" : ""}`}
         onClick={() => input.current.click()}
         onDragOver={event => { event.preventDefault(); setOver(true); }}

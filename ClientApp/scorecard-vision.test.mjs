@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateVisionCard } from "./src/scorecard-vision.js";
+import { validateVisionCard, visionValidationMessage } from "./src/scorecard-vision.js";
 
 const par = [4,4,3,4,5,4,4,3,5,4,3,5,4,3,4,5,4,4];
 const strokes = [null,4,3,3,4,null,null,3,4,null,3,5,3,3,null,4,null,4];
@@ -32,4 +32,23 @@ test("vision retains partial groups, uncertainty and high stroke values without 
   assert.equal(read({...group,uncertain:true}).played,undefined);
   const high = [null,4,3,3,5,null,null,3,4,null,10,10,10,10,null,10,null,10];
   assert.deepEqual(read({...group,strokes:high,gross:82,out:22,in:60,relative:34}).holes,{16:7,17:5,18:6});
+});
+
+test("Palm Beach photo transcription validates both groups without assuming par 72 was played", () => {
+  const par=[4,4,5,4,3,5,3,4,4,5,4,4,4,4,3,4,3,5];
+  const groups=[
+    {names:['SURIEL','ANIBAL','DUBA'],strokes:[3,null,4,null,2,4,2,null,4,4,null,null,null,5,3,4,4,4],gross:43,out:19,in:24,relative:-5,uncertain:false},
+    {names:['DOMINIC','EDWARD','SAID'],strokes:[3,null,4,null,2,6,3,null,4,4,null,null,null,3,2,4,3,4],gross:42,out:22,in:20,relative:-6,uncertain:false}
+  ];
+  const results=validateVisionCard({par,groups});
+  assert.deepEqual(results.map(r=>r.score),['-5','-6']);assert.ok(results.every(r=>!r.issue));
+  assert.deepEqual(results[0].holes,{16:0,17:1,18:-1});assert.equal(results[0].played.length,12);
+});
+test("validation diagnostics distinguish missing tables from specific total mismatches", () => {
+  const payload={par,groups:[{...group,gross:44}]};
+  const cards=validateVisionCard(payload);
+  assert.match(cards[0].issue,/43.*44/);
+  assert.match(visionValidationMessage(payload,cards),/Visión respondió/);
+  assert.match(visionValidationMessage({par,groups:[]},[]),/no identificó/);
+  assert.match(visionValidationMessage(null,[]),/formato inválido/);
 });

@@ -141,8 +141,9 @@ app.MapPost("/api/scorecard-vision", async (HttpContext context, AppDbContext db
     if (user is null) return Results.Unauthorized();
     if (!vision.Enabled) return Results.Json(new { error = "Visi\u00f3n no est\u00e1 configurada; se usar\u00e1 el OCR local." }, statusCode: 503);
     const int maxBytes = 8 * 1024 * 1024;
-    if (context.Request.ContentType != "image/jpeg" || context.Request.ContentLength is not > 0 || context.Request.ContentLength > maxBytes)
-        return Results.BadRequest();
+    var contentType = context.Request.ContentType;
+    if (contentType is not ("image/jpeg" or "image/png") || context.Request.ContentLength is not > 0 || context.Request.ContentLength > maxBytes)
+        return Results.BadRequest(new { error = "La foto preparada debe ser PNG o JPG, de hasta 8 MB." });
     using var image = new MemoryStream();
     var buffer = new byte[81920];
     int count;
@@ -152,17 +153,25 @@ app.MapPost("/api/scorecard-vision", async (HttpContext context, AppDbContext db
         await image.WriteAsync(buffer.AsMemory(0, count), context.RequestAborted);
     }
     var bytes = image.ToArray();
-    if (bytes.Length < 4 || bytes[0] != 255 || bytes[1] != 216 || bytes[2] != 255) return Results.BadRequest();
+    var validImage = contentType == "image/png"
+        ? bytes.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })
+        : bytes.Length >= 4 && bytes[0] == 255 && bytes[1] == 216 && bytes[2] == 255;
+    if (!validImage) return Results.BadRequest(new { error = "El contenido de la foto no coincide con su formato." });
     if (!vision.Allow(user.Username)) return Results.Json(new { error = "L\u00edmite de 60 fotos por hora alcanzado; se usar\u00e1 el OCR local." }, statusCode: 429);
-    try { return Results.Ok(await vision.Read(bytes, context.RequestAborted)); }
+    try { return Results.Ok(await vision.Read(bytes, context.RequestAborted, contentType)); }
     catch (OperationCanceledException) { return Results.Json(new { error = "Visi\u00f3n tard\u00f3 demasiado; se usar\u00e1 el OCR local." }, statusCode: 504); }
+    catch (VisionRequestException exception)
+    {
+        return Results.Json(new { error = exception.UserMessage(), providerStatus = (int?)exception.StatusCode,
+            code = exception.ProviderCode, parameter = exception.Parameter }, statusCode: 502);
+    }
     catch (HttpRequestException exception)
     {
         var error = exception.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden
             ? "Revisa la llave y los permisos de Responses en Render. Se usar\u00e1 el OCR local."
             : exception.StatusCode == System.Net.HttpStatusCode.TooManyRequests
                 ? "OpenAI no tiene cuota disponible. Revisa cr\u00e9ditos y l\u00edmites. Se usar\u00e1 el OCR local."
-                : "OpenAI no pudo leer la foto; se usar\u00e1 el OCR local.";
+                : "No se pudo conectar con OpenAI; se usar\u00e1 el OCR local.";
         return Results.Json(new { error }, statusCode: 502);
     }
     catch (Exception exception) when (exception is JsonException or InvalidDataException)

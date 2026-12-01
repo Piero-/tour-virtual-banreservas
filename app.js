@@ -3179,7 +3179,7 @@ function scorecardSeason() {
 }
 
 window.requestScorecardVision = (photo, signal) => fetch(API_STATE_URL.replace(/\/state$/, "/scorecard-vision"), {
-  method: "POST", headers: { Authorization: `Bearer ${adminToken}`, "Content-Type": "image/jpeg" }, body: photo, signal,
+  method: "POST", headers: { Authorization: `Bearer ${adminToken}`, "Content-Type": photo.type }, body: photo, signal,
 });
 
 window.requestScorecardAliases = (context, method = "GET", body) => {

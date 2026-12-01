@@ -24,7 +24,7 @@ public sealed class ScorecardVision(IHttpClientFactory clients, IConfiguration c
         }
     }
 
-    public async Task<JsonNode> Read(byte[] jpeg, CancellationToken cancellation)
+    public async Task<JsonNode> Read(byte[] jpeg, CancellationToken cancellation, string contentType = "image/jpeg")
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         timeout.CancelAfter(TimeSpan.FromSeconds(90));
@@ -64,7 +64,7 @@ public sealed class ScorecardVision(IHttpClientFactory clients, IConfiguration c
                 and eighteen null pars. Do not return surrounding player sidebar names.
                 """,
                 input = new[] { new { role = "user", content = new[] {
-                    new { type = "input_image", image_url = "data:image/jpeg;base64," + Convert.ToBase64String(jpeg), detail = "high" }
+                    new { type = "input_image", image_url = "data:" + contentType + ";base64," + Convert.ToBase64String(jpeg), detail = "high" }
                 } } },
                 text = new { format = new { type = "json_schema", name = "golf_scorecard", strict = true, schema } }
             };
@@ -74,7 +74,13 @@ public sealed class ScorecardVision(IHttpClientFactory clients, IConfiguration c
             using var client = clients.CreateClient("scorecard-vision");
             using var response = await client.SendAsync(request, timeout.Token);
             if (!response.IsSuccessStatusCode)
-                throw new HttpRequestException("Vision request failed", null, response.StatusCode);
+            {
+                JsonNode? error = null;
+                try { error = await response.Content.ReadFromJsonAsync<JsonNode>(cancellationToken: timeout.Token); }
+                catch (System.Text.Json.JsonException) { }
+                throw new VisionRequestException(response.StatusCode,
+                    SafeIdentifier(error?["error"]?["code"]), SafeIdentifier(error?["error"]?["param"]));
+            }
             var body = await response.Content.ReadFromJsonAsync<JsonNode>(cancellationToken: timeout.Token);
             if (body?["status"]?.GetValue<string>() != "completed") throw new InvalidDataException();
             var text = string.Concat((body["output"]?.AsArray() ?? new JsonArray())
@@ -86,5 +92,32 @@ public sealed class ScorecardVision(IHttpClientFactory clients, IConfiguration c
             return result;
         }
         finally { gate.Release(); }
+    }
+
+    private static string? SafeIdentifier(JsonNode? value)
+    {
+        if (value is not JsonValue scalar || !scalar.TryGetValue<string>(out var text) || text.Length > 100 ||
+            text.Contains("sk-", StringComparison.OrdinalIgnoreCase) ||
+            !System.Text.RegularExpressions.Regex.IsMatch(text, @"^[a-zA-Z0-9_.\[\]-]+$")) return null;
+        return text;
+    }
+}
+
+public sealed class VisionRequestException(System.Net.HttpStatusCode status, string? code, string? parameter)
+    : HttpRequestException("Vision API rejected the request", null, status)
+{
+    public string? ProviderCode { get; } = code;
+    public string? Parameter { get; } = parameter;
+    public string UserMessage()
+    {
+        var reason = status is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden
+            ? "OpenAI rechazó la autenticación o los permisos de la llave."
+            : status == System.Net.HttpStatusCode.TooManyRequests
+                ? "OpenAI rechazó la solicitud por cuota, créditos o límite de solicitudes."
+                : status == System.Net.HttpStatusCode.BadRequest || status == System.Net.HttpStatusCode.NotFound
+                    ? "OpenAI rechazó la configuración de la solicitud; no es un fallo de lectura de la foto."
+                    : "OpenAI devolvió un error de servicio.";
+        var details = $"HTTP {(int)status}" + (ProviderCode is null ? "" : $" · {ProviderCode}") + (Parameter is null ? "" : $" · {Parameter}");
+        return $"{reason} ({details}) Se usará el OCR local.";
     }
 }

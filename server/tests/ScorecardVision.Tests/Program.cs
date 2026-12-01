@@ -25,12 +25,26 @@ Check(handler.Payload?["store"]?.GetValue<bool>() == false);
 Check(handler.Payload?["text"]?["format"]?["strict"]?.GetValue<bool>() == true);
 Check(handler.Payload?["input"]?[0]?["content"]?[0]?["image_url"]?.GetValue<string>().StartsWith("data:image/jpeg;base64,") == true);
 Check(handler.Authorization == "Bearer test-only-key");
+await service.Read([137,80,78,71,13,10,26,10], default, "image/png");
+Check(handler.Payload?["input"]?[0]?["content"]?[0]?["image_url"]?.GetValue<string>().StartsWith("data:image/png;base64,") == true);
 handler.Response = "{\"status\":\"incomplete\",\"output\":[]}";
 try { await service.Read([255,216,255,0], default); throw new Exception("Expected incomplete failure"); }
 catch (InvalidDataException) { }
 handler.Status = HttpStatusCode.Forbidden;
 try { await service.Read([255,216,255,0], default); throw new Exception("Expected permission failure"); }
 catch (HttpRequestException ex) { Check(ex.StatusCode == HttpStatusCode.Forbidden); }
+handler.Status = HttpStatusCode.BadRequest;
+handler.Response = """{"error":{"code":"invalid_json_schema","param":"text.format.schema","message":"secret sk-test-never-display"}}""";
+try { await service.Read([255,216,255,0], default); throw new Exception("Expected configuration failure"); }
+catch (VisionRequestException ex)
+{
+    Check(ex.ProviderCode == "invalid_json_schema");Check(ex.Parameter == "text.format.schema");
+    Check(ex.UserMessage().Contains("HTTP 400"));Check(ex.UserMessage().Contains("configuración"));
+    Check(!ex.UserMessage().Contains("sk-test"));Check(!ex.UserMessage().Contains("secret"));
+}
+handler.Response = """{"error":{"code":"sk-secret-key","param":"data:image/jpeg;base64,secret"}}""";
+try { await service.Read([255,216,255,0], default); throw new Exception("Expected unsafe diagnostic failure"); }
+catch (VisionRequestException ex) { Check(ex.ProviderCode is null);Check(ex.Parameter is null); }
 Console.WriteLine("Vision transport, schema, refusal, quota and permission tests passed (no API calls).");
 
 sealed class FakeClients(FakeHandler handler) : IHttpClientFactory
