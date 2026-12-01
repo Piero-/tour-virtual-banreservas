@@ -101,7 +101,7 @@ export default function App() {
       const { downloadSeasonPdf } = await import("./season-pdf");
       return downloadSeasonPdf(archive);
     };
-    script.src = "/legacy-app.js?v=20261201-manual-score-corrections";
+    script.src = "/legacy-app.js?v=20261201-shared-ties";
     script.async = false;
     document.body.appendChild(script);
   }, [ready, intelligencePage]);

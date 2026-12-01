@@ -294,8 +294,8 @@ function normalizeScoreTiebreaks(savedTiebreaks) {
   const validIds = new Set(defaultTeams.map((team) => team.id));
   return Object.fromEntries(
     Object.entries(savedTiebreaks)
-      .filter(([teamId, rank]) => validIds.has(teamId) && Number.isInteger(Number(rank)) && Number(rank) > 0)
-      .map(([teamId, rank]) => [teamId, Number(rank)]),
+      .filter(([teamId, rank]) => validIds.has(teamId) && (rank === "shared" || Number.isInteger(Number(rank)) && Number(rank) > 0))
+      .map(([teamId, rank]) => [teamId, rank === "shared" ? rank : Number(rank)]),
   );
 }
 
@@ -764,6 +764,9 @@ function weekDisplayName(week) {
 function teamScoreForWeek(teamId, week) {
   const placeIndex = week.placements.indexOf(teamId);
   if (placeIndex === -1 || placeIndex >= state.teamCount) return 0;
+  const shared = sharedTieTeamIds(week, teamId);
+  if (shared.length > 1) return shared.reduce((sum, id) => sum + (POINTS_BY_PLACE[week.placements.indexOf(id)] ?? 0), 0)
+    / shared.length * (isDoublePointsWeek(week) ? 2 : 1);
   return (POINTS_BY_PLACE[placeIndex] ?? 0) * (isDoublePointsWeek(week) ? 2 : 1);
 }
 
@@ -774,7 +777,8 @@ function teamGolfScoreForWeek(teamId, week) {
 function teamPlaceForWeek(teamId, week) {
   const placeIndex = week.placements.indexOf(teamId);
   if (placeIndex === -1 || placeIndex >= state.teamCount) return null;
-  return placeIndex;
+  const shared = sharedTieTeamIds(week, teamId);
+  return shared.length > 1 ? Math.min(...shared.map(id => week.placements.indexOf(id))) : placeIndex;
 }
 
 function teamTotal(teamId) {
@@ -784,6 +788,14 @@ function teamTotal(teamId) {
 }
 
 function teamMoneyForWeek(teamId, week) {
+  const shared = sharedTieTeamIds(week, teamId);
+  if (shared.length > 1) {
+    const total = shared.reduce((sum, id) => {
+      const index = week.placements.indexOf(id);
+      return sum + (index < 3 ? prizeForPlace(index, week) : 0);
+    }, 0);
+    return Math.floor(Math.round(total * 100) / shared.length) / 100;
+  }
   const placeIndex = teamPlaceForWeek(teamId, week);
   return placeIndex !== null && placeIndex < 3 ? prizeForPlace(placeIndex, week) : 0;
 }
@@ -1185,22 +1197,26 @@ function renderPlacements() {
   els.placementGrid.innerHTML = "";
 
   Array.from({ length: state.teamCount }, (_, index) => POINTS_BY_PLACE[index]).forEach((points, placeIndex) => {
+    const placedTeamId = week.placements[placeIndex];
+    const teamId = activeIds.has(placedTeamId) ? placedTeamId : null;
+    const shared = teamId && sharedTieTeamIds(week, teamId).length > 1;
+    const rankIndex = shared ? teamPlaceForWeek(teamId, week) : placeIndex;
+    const awardedPoints = teamId ? teamScoreForWeek(teamId, week) : points * (isDoublePointsWeek(week) ? 2 : 1);
+    const awardedMoney = teamId ? teamMoneyForWeek(teamId, week) : placeIndex < 3 ? prizeForPlace(placeIndex, week) : 0;
     const card = document.createElement("article");
-    const medalTone = MEDAL_TONES[placeIndex];
+    const medalTone = MEDAL_TONES[rankIndex];
     card.className = `place-card drop-zone ${medalTone ? `podium-card medal-${medalTone}` : ""}`;
     card.dataset.placeIndex = String(placeIndex);
-    const prizeText = placeIndex < 3 ? `<small>${formatDop(prizeForPlace(placeIndex, week))}</small>` : "";
+    const prizeText = awardedMoney > 0 || rankIndex < 3 ? `<small>${formatDop(awardedMoney)}</small>` : "";
     card.innerHTML = `
       <div class="place-rank">
-        <strong>${placeLabel(placeIndex + 1)}</strong>
-        <span>${points === undefined ? "Puntos por definir" : `${points * (isDoublePointsWeek(week) ? 2 : 1)} pts`}${prizeText}</span>
+        <strong>${placeLabel(rankIndex + 1)}${shared ? " · Empate" : ""}</strong>
+        <span>${points === undefined ? "Puntos por definir" : `${awardedPoints.toLocaleString("en-US", { maximumFractionDigits: 2 })} pts`}${prizeText}</span>
       </div>
       <div class="place-drop"></div>
     `;
 
     const drop = card.querySelector(".place-drop");
-    const placedTeamId = week.placements[placeIndex];
-    const teamId = activeIds.has(placedTeamId) ? placedTeamId : null;
     if (teamId) {
       drop.append(createTeamChip(getTeam(teamId)));
       drop.append(createScoreControl(week, teamId));
@@ -1489,6 +1505,7 @@ function createTiebreakControl(week, teamId) {
   select.setAttribute("aria-label", `Orden de desempate de ${getTeam(teamId)?.name || "equipo"}`);
   select.innerHTML = [
     '<option value="">Ordenar</option>',
+    '<option value="shared">Empate total</option>',
     ...tiedTeamIds.map((_, index) => `<option value="${index + 1}">${placeLabel(index + 1)}</option>`),
   ].join("");
   select.value = String(week.scoreTiebreaks?.[teamId] || "");
@@ -1525,8 +1542,9 @@ function updateScoreTiebreak(week, teamId, rawRank) {
   if (!requireAdmin()) return;
   week.scoreTiebreaks = week.scoreTiebreaks || {};
   const rank = Number(rawRank);
-  if (Number.isInteger(rank) && rank > 0) {
-    const score = normalizeGolfScore(week.scores?.[teamId]);
+  if (rawRank === "shared") {
+    unresolvedTiedTeamIds(week, teamId).forEach(id => { week.scoreTiebreaks[id] = "shared"; });
+  } else if (Number.isInteger(rank) && rank > 0) {
     unresolvedTiedTeamIds(week, teamId)
       .filter((tiedTeamId) => tiedTeamId !== teamId && week.scoreTiebreaks?.[tiedTeamId] === rank)
       .forEach((tiedTeamId) => delete week.scoreTiebreaks[tiedTeamId]);
@@ -1534,6 +1552,7 @@ function updateScoreTiebreak(week, teamId, rawRank) {
   } else {
     delete week.scoreTiebreaks[teamId];
   }
+  pruneScoreTiebreaks(week);
   syncPlacementsFromScores(week);
   renderPool();
   renderPlacements();
@@ -1561,7 +1580,9 @@ function pruneScoreTiebreaks(week) {
   Object.keys(week.scoreTiebreaks).forEach((teamId) => {
     const score = normalizeGolfScore(activeScores[teamId]);
     const groupSize = unresolvedTiedTeamIds(week, teamId).length;
-    if (!score || groupSize < 2 || week.scoreTiebreaks[teamId] > groupSize) {
+    const orphanedShared = week.scoreTiebreaks[teamId] === "shared" &&
+      unresolvedTiedTeamIds(week, teamId).filter(id => week.scoreTiebreaks[id] === "shared").length < 2;
+    if (!score || groupSize < 2 || orphanedShared || week.scoreTiebreaks[teamId] > groupSize) {
       delete week.scoreTiebreaks[teamId];
     }
   });
@@ -1628,6 +1649,12 @@ function unresolvedTiedTeamIds(week, teamId) {
   return tiedTeamIdsForScore(week, score).filter(id => compareLastHoles(week, teamId, id) === 0);
 }
 
+function sharedTieTeamIds(week, teamId) {
+  if (week.scoreTiebreaks?.[teamId] !== "shared") return [];
+  return unresolvedTiedTeamIds(week, teamId).filter(id => week.scoreTiebreaks?.[id] === "shared" &&
+    week.placements.indexOf(id) >= 0 && week.placements.indexOf(id) < state.teamCount);
+}
+
 function syncPlacementsFromScores(week) {
   const activeTeams = getActiveTeams();
   const activeIds = new Set(activeTeams.map((team) => team.id));
@@ -1636,6 +1663,11 @@ function syncPlacementsFromScores(week) {
       .map((teamId, index) => [teamId, index])
       .filter(([teamId]) => activeIds.has(teamId)),
   );
+  const previousTieOrder = teamId => {
+    const shared = week.scoreTiebreaks?.[teamId] === "shared"
+      ? unresolvedTiedTeamIds(week, teamId).filter(id => week.scoreTiebreaks?.[id] === "shared") : [teamId];
+    return Math.min(...shared.map(id => previousOrder.get(id) ?? Number.POSITIVE_INFINITY));
+  };
   const scoredTeamIds = activeTeams
     .filter((team) => normalizeGolfScore(week.scores?.[team.id]))
     .sort((a, b) => {
@@ -1643,11 +1675,10 @@ function syncPlacementsFromScores(week) {
       if (scoreDelta) return scoreDelta;
       const holeDelta = compareLastHoles(week, a.id, b.id);
       if (holeDelta) return holeDelta;
-      const tieDelta = (week.scoreTiebreaks?.[a.id] || Number.POSITIVE_INFINITY)
-        - (week.scoreTiebreaks?.[b.id] || Number.POSITIVE_INFINITY);
+      const tieDelta = (Number(week.scoreTiebreaks?.[a.id]) || Number.POSITIVE_INFINITY)
+        - (Number(week.scoreTiebreaks?.[b.id]) || Number.POSITIVE_INFINITY);
       if (tieDelta) return tieDelta;
-      const previousDelta = (previousOrder.get(a.id) ?? Number.POSITIVE_INFINITY)
-        - (previousOrder.get(b.id) ?? Number.POSITIVE_INFINITY);
+      const previousDelta = previousTieOrder(a.id) - previousTieOrder(b.id);
       if (previousDelta) return previousDelta;
       return a.name.localeCompare(b.name);
     })

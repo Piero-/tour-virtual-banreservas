@@ -127,6 +127,13 @@ The backend allows two simultaneous requests and 60 photos per user per hour
 per server instance (in-memory limit, resets on restart). Set provider project
 spending controls separately; this is not a dollar spending cap.
 
+An explicit **Empate total** in the tiebreak dropdown shares the points and prizes
+of the occupied positions equally among the currently unresolved tied teams.
+It does not create an extra prize or move the next team up. Cash shares are
+rounded down to cents, leaving any indivisible cents undistributed. Removing
+the tie or changing a team's score/last holes restores normal awards. Shared
+awards are used by weekly results, cumulative standings and exported reports.
+
 Tests without paid API calls:
 
 ```text
