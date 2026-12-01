@@ -1422,10 +1422,10 @@ function openHoleScores(week, teamId, trigger) {
       item.id = `hole-${hole}-option-${index}`;
       item.setAttribute("role", "option");
       item.textContent = option.label;
-      item.addEventListener("click", () => wheel.scrollTo({ top: index * 40, behavior: "smooth" }));
+      item.addEventListener("click", () => wheel.scrollTo({ top: index * 40, behavior: "instant" }));
       wheel.append(item);
     });
-    const selectedIndex = () => Math.max(0, Math.min(5, Math.round(wheel.scrollTop / 40)));
+    const selectedIndex = () => Math.max(0, Math.min(HOLE_OPTIONS.length - 1, Math.round(wheel.scrollTop / 40)));
     const update = () => {
       const index = selectedIndex();
       [...wheel.children].forEach((item, i) => item.setAttribute("aria-selected", String(i === index)));
@@ -1435,8 +1435,8 @@ function openHoleScores(week, teamId, trigger) {
     wheel.addEventListener("keydown", event => {
       if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
-      const index = event.key === "Home" ? 0 : event.key === "End" ? 5 : selectedIndex() + (event.key === "ArrowDown" ? 1 : -1);
-      wheel.scrollTo({ top: Math.max(0, Math.min(5, index)) * 40 });
+      const index = event.key === "Home" ? 0 : event.key === "End" ? HOLE_OPTIONS.length - 1 : selectedIndex() + (event.key === "ArrowDown" ? 1 : -1);
+      wheel.scrollTo({ top: Math.max(0, Math.min(HOLE_OPTIONS.length - 1, index)) * 40, behavior: "instant" });
     });
     modal.append(label, wheel);
     wheels.push({ hole, wheel, update, selectedIndex });
