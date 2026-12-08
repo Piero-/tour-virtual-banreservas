@@ -78,16 +78,9 @@ const els = {
   exportDataButton: document.querySelector("#exportDataButton"),
   importDataButton: document.querySelector("#importDataButton"),
   importDataInput: document.querySelector("#importDataInput"),
-  downloadWeekButton: document.querySelector("#downloadWeekButton"),
-  downloadOverallButton: document.querySelector("#downloadOverallButton"),
   toggleNamesButton: document.querySelector("#toggleNamesButton"),
   restoreNamesButton: document.querySelector("#restoreNamesButton"),
   prizeSubtitle: document.querySelector("#prizeSubtitle"),
-  reportExport: document.querySelector("#reportExport"),
-  reportExportStatus: document.querySelector("#reportExportStatus"),
-  reportDownloadLink: document.querySelector("#reportDownloadLink"),
-  copyReportImageButton: document.querySelector("#copyReportImageButton"),
-  reportPreview: document.querySelector("#reportPreview"),
   finalFeeModal: document.querySelector("#finalFeeModal"),
   finalFeeModalInput: document.querySelector("#finalFeeModalInput"),
   cancelFinalFeeButton: document.querySelector("#cancelFinalFeeButton"),
@@ -509,7 +502,6 @@ function updateAccessUi() {
 
   if (!isAdmin) {
     closeActionMenus();
-    els.reportExport.hidden = true;
     els.teamEditorWrap.hidden = true;
     els.toggleNamesButton.textContent = "Editar equipos";
   } else if (els.teamEditorWrap && els.toggleNamesButton) {
@@ -619,7 +611,6 @@ function applyRemoteState(remoteState) {
   activeWeek = clamp(currentWeek, 1, state.weekLimit);
   state.activeWeek = activeWeek;
   selectedTeamId = null;
-  els.reportExport.hidden = true;
   lastKnownStateJson = JSON.stringify(appState);
   render();
   isApplyingRemoteState = false;
@@ -781,9 +772,9 @@ function teamPlaceForWeek(teamId, week) {
   return shared.length > 1 ? Math.min(...shared.map(id => week.placements.indexOf(id))) : placeIndex;
 }
 
-function teamTotal(teamId) {
+function teamTotal(teamId, throughWeek = state.weekLimit) {
   return state.weeks
-    .slice(0, state.weekLimit)
+    .slice(0, throughWeek)
     .reduce((total, week) => total + teamScoreForWeek(teamId, week), 0);
 }
 
@@ -800,9 +791,9 @@ function teamMoneyForWeek(teamId, week) {
   return placeIndex !== null && placeIndex < 3 ? prizeForPlace(placeIndex, week) : 0;
 }
 
-function teamMoneyTotal(teamId) {
+function teamMoneyTotal(teamId, throughWeek = state.weekLimit) {
   return state.weeks
-    .slice(0, state.weekLimit)
+    .slice(0, throughWeek)
     .reduce((total, week) => total + teamMoneyForWeek(teamId, week), 0);
 }
 
@@ -850,6 +841,29 @@ function localDateFromInput(value) {
 function currentLocalDate() {
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+function overallCutoffWeek(now = new Date()) {
+  const teams = getActiveTeams();
+  if (!teams.length) return 0;
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Santo_Domingo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const date = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  const today = Date.UTC(Number(date.year), Number(date.month) - 1, Number(date.day));
+  const day = 86400000;
+  const start = /^\d{4}-\d{2}-\d{2}$/.test(state.startDate || "") ? Date.parse(`${state.startDate}T00:00:00Z`) : NaN;
+  const scheduled = Number.isFinite(start)
+    ? Math.min(state.weekLimit, Math.floor((today - start) / (7 * day)) + 1)
+    : Math.min(state.weekLimit, Math.max(1, Number(state.activeWeek) || activeWeek));
+  const monday = today - ((new Date(today).getUTCDay() + 6) % 7) * day;
+  let cutoff = 0;
+  for (const week of state.weeks.slice(0, state.weekLimit)) {
+    if (week.week > scheduled) continue;
+    const weekStart = Number.isFinite(start) ? start + (week.week - 1) * 7 * day : monday + (week.week - scheduled) * 7 * day;
+    const wednesday = weekStart + ((3 - new Date(weekStart).getUTCDay() + 7) % 7) * day;
+    const allScored = teams.every(team => Boolean(normalizeGolfScore(week.scores?.[team.id])));
+    if (allScored || today >= wednesday) cutoff = Math.max(cutoff, week.week);
+  }
+  return cutoff;
 }
 
 function autoWeekFromStartDate() {
@@ -969,7 +983,6 @@ async function archiveCurrentSeason() {
     state = appState.categories[appState.activeCategory];
     activeWeek = 1;
     selectedTeamId = null;
-    els.reportExport.hidden = true;
     render();
     showToast("Temporada archivada. Nueva temporada lista.");
   } catch {
@@ -1057,7 +1070,6 @@ function switchCategory(category, { updateRoute = true } = {}) {
   activeWeek = state.activeWeek || 1;
   applyAutoWeekFromStartDate();
   selectedTeamId = null;
-  els.reportExport.hidden = true;
   if (updateRoute) syncCategoryRoute(category);
   render();
 }
@@ -1768,8 +1780,12 @@ function moveTeam(teamId, zoneType, placeIndex) {
 }
 
 function renderStandings() {
+  const cutoff = overallCutoffWeek();
+  els.standingsList.dataset.completedWeek = String(cutoff);
+  const cutoffLabel = document.querySelector("#overallCutoffLabel");
+  if (cutoffLabel) cutoffLabel.textContent = cutoff ? `Overall \u00b7 ${weekDisplayName(cutoff)}` : "Overall \u00b7 Sin semanas completadas";
   const rows = getActiveTeams()
-    .map((team) => ({ ...team, total: teamTotal(team.id) }))
+    .map((team) => ({ ...team, total: teamTotal(team.id, cutoff) }))
     .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
 
   els.standingsList.innerHTML = "";
@@ -2305,7 +2321,6 @@ function importDataFile(event) {
       state = appState.categories[appState.activeCategory];
       activeWeek = state.activeWeek || 1;
       selectedTeamId = null;
-      els.reportExport.hidden = true;
       syncCategoryRoute(appState.activeCategory, { replace: true });
       render();
     } catch {
@@ -2347,16 +2362,16 @@ function escapeHtml(value) {
   });
 }
 
-function getReportTeams(activeReportWeek, mode) {
+function getReportTeams(activeReportWeek, mode, throughWeek = mode === "overall" ? overallCutoffWeek() : state.weekLimit) {
   const overallSorted = getActiveTeams()
     .map((team) => ({
       ...team,
-      total: teamTotal(team.id),
+      total: teamTotal(team.id, throughWeek),
       weekPoints: teamScoreForWeek(team.id, activeReportWeek),
       weekPlace: teamPlaceForWeek(team.id, activeReportWeek),
       weekGolfScore: teamGolfScoreForWeek(team.id, activeReportWeek),
       weekMoney: teamMoneyForWeek(team.id, activeReportWeek),
-      totalMoney: teamMoneyTotal(team.id),
+      totalMoney: teamMoneyTotal(team.id, throughWeek),
     }))
     .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
     .map((team, index) => ({ ...team, overallPlace: index + 1 }));
@@ -2372,545 +2387,23 @@ function getReportTeams(activeReportWeek, mode) {
   return overallSorted;
 }
 
-async function downloadReportImage(mode = "week") {
-  if (!requireAdmin()) return;
-  try {
-    els.reportExport.hidden = false;
-    els.reportExportStatus.textContent = "Generando imagen del reporte...";
-
-  const activeReportWeek = getWeek();
-  const sortedTeams = getReportTeams(activeReportWeek, mode);
-  const isOverallReport = mode === "overall";
-  const reportLogo = await loadImage(LOGO_SRC);
-
-  const scale = 2;
-  const width = 1600;
-  const outerPadding = 112;
-  const headerHeight = 170;
-  const podiumTop = 248;
-  const firstHeight = 278;
-  const lowerTop = podiumTop + firstHeight + 46;
-  const lowerHeight = 226;
-  const otherTeams = sortedTeams.slice(3);
-  const otherGap = 20;
-  const otherWidth = width - outerPadding * 2;
-  const otherRows = otherTeams.length;
-  const otherHeight = 88;
-  const otherStartY = lowerTop + lowerHeight + (otherRows ? 92 : 52);
-  const footerGap = 92;
-  const contentBottom = otherRows
-    ? otherStartY + otherRows * otherHeight + Math.max(0, otherRows - 1) * otherGap
-    : lowerTop + lowerHeight;
-  const height = Math.max(1440, contentBottom + footerGap);
-
-  const canvas = document.createElement("canvas");
-  canvas.width = width * scale;
-  canvas.height = height * scale;
-  const ctx = canvas.getContext("2d");
-  ctx.scale(scale, scale);
-
-  const background = ctx.createLinearGradient(0, 0, width, height);
-  background.addColorStop(0, "#101a16");
-  background.addColorStop(0.56, "#16251f");
-  background.addColorStop(1, "#101412");
-  ctx.fillStyle = background;
-  ctx.fillRect(0, 0, width, height);
-
-  ctx.fillStyle = "rgba(130, 77, 43, 0.28)";
-  ctx.beginPath();
-  ctx.arc(width - 140, 40, 290, 0, Math.PI * 2);
-  ctx.fill();
-
-  drawRoundRect(ctx, outerPadding, 48, width - outerPadding * 2, headerHeight, 28, "#006747");
-  drawReportLogo(ctx, outerPadding + 34, 76, 112, 96, reportLogo);
-  ctx.fillStyle = "#f3ebd4";
-  ctx.font = "900 44px Inter, Arial, sans-serif";
-  ctx.fillText(`Tour Virtual Hoyo 20 - Categoría ${categoryLabel()}`, outerPadding + 166, 108);
-  ctx.font = "900 27px Inter, Arial, sans-serif";
-  const reportTitle = isOverallReport ? "Reporte overall" : `Lugares ${weekDisplayName(activeWeek).toLowerCase()}`;
-  ctx.fillText(reportTitle, outerPadding + 166, 154);
-  ctx.fillStyle = "#e2dccb";
-  ctx.font = "800 18px Inter, Arial, sans-serif";
-    const poolSource = isFinalsWeek(activeReportWeek)
-      ? `${inscriptionPaidCount()} inscripciones + ${paidCountForWeek(activeReportWeek)} pagos GRAN FINAL + donación`
-      : `${paidCountForWeek(activeReportWeek)} pagos semana`;
-    const payoutLine = `${poolSource} | ${formatDop(prizePool(activeReportWeek))} en bolsa | 1ro ${formatDop(
-      prizeForPlace(0, activeReportWeek),
-    )} | 2do ${formatDop(prizeForPlace(1, activeReportWeek))} | 3ro ${formatDop(prizeForPlace(2, activeReportWeek))}`;
-  ctx.fillText(truncateText(ctx, payoutLine, width - outerPadding * 2 - 190), outerPadding + 166, 184);
-
-  const first = sortedTeams[0];
-  const second = sortedTeams[1];
-  const third = sortedTeams[2];
-  if (first) drawPodiumCard(ctx, 138, podiumTop, 1324, firstHeight, first, 1, "gold", mode);
-  if (second) drawPodiumCard(ctx, 138, lowerTop, 640, lowerHeight, second, 2, "silver", mode);
-  if (third) drawPodiumCard(ctx, 822, lowerTop, 640, lowerHeight, third, 3, "bronze", mode);
-
-  if (otherRows) {
-    drawReportRowHeader(ctx, outerPadding, otherStartY - 34, otherWidth, mode);
-    otherTeams.forEach((team, index) => {
-      const y = otherStartY + index * (otherHeight + otherGap);
-      drawCompactReportRow(ctx, outerPadding, y, otherWidth, otherHeight, team, index + 4, mode);
-    });
+window.getSocialReportData = (mode = "week") => {
+  if (!requireAdmin() || !["week", "overall"].includes(mode)) return null;
+  const cutoff = mode === "overall" ? overallCutoffWeek() : null;
+  if (mode === "overall" && !cutoff) {
+    showToast("Todav\u00eda no hay una semana completada para el overall.", "error");
+    return null;
   }
-
-  ctx.fillStyle = "rgba(243, 235, 212, 0.82)";
-  ctx.font = "800 15px Inter, Arial, sans-serif";
-  ctx.fillText(
-    isOverallReport
-      ? "Reporte overall. Ordenado por puntos acumulados. Se muestra solo el dinero total ganado."
-      : "Reporte semanal. Ordenado por lugares de la semana. Se muestra dinero de la semana y dinero total.",
-    outerPadding,
-    height - 34,
-  );
-
-    const imageUrl = canvas.toDataURL("image/png");
-    const fileName = isOverallReport
-      ? `reporte-tour-virtual-categoria-${categoryFileLabel()}-overall-semana-${activeWeek}.png`
-      : `reporte-tour-virtual-categoria-${categoryFileLabel()}-lugares-semana-${activeWeek}.png`;
-
-  els.reportPreview.src = imageUrl;
-  els.reportDownloadLink.href = imageUrl;
-  els.reportDownloadLink.download = fileName;
-  els.reportExportStatus.textContent = "Imagen del reporte lista";
-
-  els.reportExport.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  } catch (error) {
-    console.error(error);
-    els.reportExport.hidden = false;
-    els.reportExportStatus.textContent = `No se pudo generar el PNG con el logo: ${error.message || error}`;
-  }
-}
-
-async function copyReportImageToClipboard() {
-  if (!els.reportPreview?.src) return;
-  if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
-    els.reportExportStatus.textContent = "Tu navegador no permite copiar imagen al clipboard.";
-    showToast("Clipboard no disponible", "error");
-    return;
-  }
-
-  try {
-    els.reportExportStatus.textContent = "Copiando imagen...";
-    const response = await fetch(els.reportPreview.src);
-    const blob = await response.blob();
-    await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
-    els.reportExportStatus.textContent = "Imagen copiada al clipboard";
-    showToast("Imagen copiada al clipboard");
-  } catch (error) {
-    console.error(error);
-    els.reportExportStatus.textContent = "No se pudo copiar la imagen. Usa Guardar imagen.";
-    showToast("No se pudo copiar la imagen", "error");
-  }
-}
-
-function drawPodiumCard(ctx, x, y, width, height, team, reportPlace, tone, mode) {
-  const palette = {
-    gold: ["#f4d982", "#b98426", "#5c3a0f", "#241a0b"],
-    silver: ["#e8ece8", "#9ea7a2", "#3f4945", "#1d2421"],
-    bronze: ["#2d2d2d", "#151515", "#715345", "#f3ebd4"],
-  }[tone];
-  const angle = 145 * Math.PI / 180;
-  const dx = Math.sin(angle);
-  const dy = -Math.cos(angle);
-  const length = Math.abs(width * dx) + Math.abs(height * dy);
-  const centerX = x + width / 2;
-  const centerY = y + height / 2;
-  const gradient = tone === "bronze"
-    ? ctx.createLinearGradient(centerX - dx * length / 2, centerY - dy * length / 2, centerX + dx * length / 2, centerY + dy * length / 2)
-    : ctx.createLinearGradient(x, y, x + width, y + height);
-  gradient.addColorStop(0, palette[0]);
-  if (tone === "bronze") {
-    gradient.addColorStop(0.68, "#151515");
-    gradient.addColorStop(1, "#824d2b");
-  } else {
-    gradient.addColorStop(1, palette[1]);
-  }
-  drawRoundRect(ctx, x, y, width, height, 26, gradient);
-  ctx.strokeStyle = palette[2];
-  ctx.lineWidth = tone === "bronze" ? 3 : 5;
-  strokeRoundRect(ctx, x, y, width, height, 26);
-
-  const isFirst = reportPlace === 1;
-  const cardInset = isFirst ? 38 : 34;
-  const badgeSize = isFirst ? 146 : 112;
-  const contentX = x + cardInset + badgeSize + (isFirst ? 30 : 26);
-  const nameY = y + (isFirst ? 96 : 86);
-
-  drawRoundRect(ctx, x + cardInset, y + (height - badgeSize) / 2, badgeSize, badgeSize, 18, "#006747");
-  ctx.fillStyle = "#f3ebd4";
-  ctx.font = isFirst ? "900 68px Inter, Arial, sans-serif" : "900 52px Inter, Arial, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(`#${reportPlace}`, x + cardInset + badgeSize / 2, y + height / 2);
-
-  ctx.textAlign = "left";
-  ctx.textBaseline = "alphabetic";
-  ctx.fillStyle = palette[3];
-  ctx.font = isFirst ? "900 72px Inter, Arial, sans-serif" : "900 44px Inter, Arial, sans-serif";
-  ctx.fillText(
-    truncateText(ctx, team.name.toUpperCase(), width - (contentX - x) - cardInset),
-    contentX,
-    nameY,
-  );
-
-  const chipGap = isFirst ? 18 : 10;
-  const chipHeight = isFirst ? 44 : 34;
-  const chipFont = isFirst ? 27 : 19;
-  const chipAreaWidth = width - (contentX - x) - cardInset;
-  const podiumMetrics = reportCardMetrics(team, mode);
-  const firstRow = podiumMetrics.slice(0, Math.min(2, podiumMetrics.length));
-  const secondRow = podiumMetrics.slice(2);
-  const firstRowWidth = (chipAreaWidth - chipGap * Math.max(0, firstRow.length - 1)) / Math.max(1, firstRow.length);
-  const secondRowWidth = (chipAreaWidth - chipGap * Math.max(0, secondRow.length - 1)) / Math.max(1, secondRow.length);
-  const chipTop = y + (isFirst ? 128 : 108);
-
-  firstRow.forEach((metric, index) => {
-    drawReportPill(
-      ctx,
-      contentX + index * (firstRowWidth + chipGap),
-      chipTop,
-      firstRowWidth,
-      chipHeight,
-      metric,
-      chipFont,
-    );
+  const week = mode === "overall" ? state.weeks.find(item => item.week === cutoff) : getWeek();
+  return structuredClone({
+    mode, category: categoryLabel(), weekLabel: weekDisplayName(week), pool: prizePool(week),
+    teams: getReportTeams(week, mode, cutoff ?? state.weekLimit).map(team => ({
+      ...team, shared: mode === "week" && sharedTieTeamIds(week, team.id).length > 1,
+    })),
   });
+};
 
-  secondRow.forEach((metric, index) => {
-    drawReportPill(
-      ctx,
-      contentX + index * (secondRowWidth + chipGap),
-      chipTop + chipHeight + (isFirst ? 12 : 10),
-      secondRowWidth,
-      chipHeight,
-      metric,
-      chipFont,
-    );
-  });
-  return;
-
-  ctx.fillStyle = palette[2];
-  ctx.font = "900 21px Inter, Arial, sans-serif";
-  const subtitle =
-    mode === "overall"
-      ? `${placeLabel(reportPlace)} overall`
-      : `${placeLabel(reportPlace)} semana | ${placeLabel(team.overallPlace)} overall`;
-  ctx.fillText(subtitle, contentX + 4, y + (reportPlace === 1 ? 110 : 108));
-
-  const weekPlaceText =
-    team.weekPlace === null ? "Sin posición" : placeLabel(team.weekPlace + 1);
-  const metrics = [
-    ["Puntos semana", `${team.weekPoints.toLocaleString()} pts`],
-    ["Lugar semana", weekPlaceText],
-    ["Dinero total", formatDop(team.totalMoney)],
-  ];
-  if (mode === "week") {
-    metrics.splice(2, 0, ["Dinero semana", formatDop(team.weekMoney)]);
-  } else {
-    metrics.splice(0, 2, ["Puntos totales", `${team.total.toLocaleString()} pts`]);
-  }
-  const metricTop = width < 800 ? y + height - 114 : y + height - 118;
-  const metricHeight = width < 800 ? 90 : 88;
-  drawMetricGrid(ctx, x + cardInset, metricTop, width - cardInset * 2, metricHeight, metrics, true);
-}
-
-function drawReportRowHeader(ctx, x, y, width, mode) {
-  const layoutColumns = reportRowColumns(width, mode);
-  ctx.fillStyle = "#f3ebd4";
-  ctx.font = "900 21px Inter, Arial, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const headerLabels = mode === "overall"
-    ? [
-        ["PUNTOS", layoutColumns.points],
-        ["DINERO TOTAL", layoutColumns.totalMoney],
-      ]
-    : [
-        ["SCORE", layoutColumns.score],
-        ["PUNTOS", layoutColumns.points],
-        ["DINERO SEM", layoutColumns.weekMoney],
-        ["DINERO TOTAL", layoutColumns.totalMoney],
-      ];
-  headerLabels.forEach(([label, column]) => {
-    ctx.fillText(label, x + column.x, y + 18);
-  });
-  return;
-
-  drawRoundRect(ctx, x, y, width, 32, 12, "rgba(243, 235, 212, 0.2)");
-  const columns = reportRowColumns(width, mode);
-  ctx.fillStyle = "rgba(243, 235, 212, 0.82)";
-  ctx.font = "900 13px Inter, Arial, sans-serif";
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  const labels = [
-    ["Rango", columns.rank],
-    ["Equipo", columns.name],
-    ["Dinero total", columns.totalMoney],
-  ];
-  if (mode === "week") {
-    labels.splice(2, 0, ["Pts semana", columns.weekPoints], ["Lugar", columns.weekPlace], ["Dinero semana", columns.weekMoney]);
-  } else {
-    labels.splice(2, 0, ["Pts totales", columns.weekPoints]);
-  }
-  labels.forEach(([label, column]) => {
-    ctx.fillText(label.toUpperCase(), x + column.x, y + 17);
-  });
-}
-
-function drawCompactReportRow(ctx, x, y, width, height, team, reportPlace, mode) {
-  const layoutColumns = reportRowColumns(width, mode);
-  const layoutCenterY = y + height / 2;
-  drawRoundRect(ctx, x, y, width, height, 12, "#202c26");
-  ctx.strokeStyle = "#46534a";
-  ctx.lineWidth = 1;
-  strokeRoundRect(ctx, x, y, width, height, 12);
-
-  const rankSize = height - 22;
-  drawRoundRect(ctx, x + 34, y + 11, rankSize, rankSize, 10, "#006747");
-  ctx.fillStyle = "#f3ebd4";
-  ctx.font = "900 27px Inter, Arial, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(`#${reportPlace}`, x + 34 + rankSize / 2, layoutCenterY);
-
-  ctx.fillStyle = "#f3ebd4";
-  ctx.font = "900 28px Inter, Arial, sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText(truncateText(ctx, team.name.toUpperCase(), layoutColumns.name.width), x + layoutColumns.name.x, layoutCenterY);
-
-  ctx.font = "900 25px Inter, Arial, sans-serif";
-  ctx.textAlign = "center";
-  if (mode === "overall") {
-    fitText(ctx, reportPointsValue(team, mode), x + layoutColumns.points.x, layoutCenterY, layoutColumns.points.width, 25, 18);
-    fitText(ctx, formatDop(team.totalMoney), x + layoutColumns.totalMoney.x, layoutCenterY, layoutColumns.totalMoney.width, 25, 16);
-  } else {
-    fitText(ctx, reportScoreValue(team), x + layoutColumns.score.x, layoutCenterY, layoutColumns.score.width, 25, 18);
-    fitText(ctx, reportPointsValue(team, mode), x + layoutColumns.points.x, layoutCenterY, layoutColumns.points.width, 25, 18);
-    fitText(ctx, formatDop(team.weekMoney), x + layoutColumns.weekMoney.x, layoutCenterY, layoutColumns.weekMoney.width, 23, 15);
-    fitText(ctx, formatDop(team.totalMoney), x + layoutColumns.totalMoney.x, layoutCenterY, layoutColumns.totalMoney.width, 23, 15);
-  }
-  return;
-
-  drawRoundRect(ctx, x, y, width, height, 18, "#f3ebd4");
-  ctx.strokeStyle = "#824d2b";
-  ctx.lineWidth = 1.5;
-  strokeRoundRect(ctx, x, y, width, height, 18);
-
-  const columns = reportRowColumns(width, mode);
-  const centerY = y + height / 2;
-  const weekPlaceText =
-    team.weekPlace === null ? "Sin posición" : placeLabel(team.weekPlace + 1);
-
-  const rankHeight = Math.max(36, height - 26);
-  drawRoundRect(ctx, x + columns.rank.x, y + (height - rankHeight) / 2, 60, rankHeight, 12, "#006747");
-  ctx.fillStyle = "#f3ebd4";
-  ctx.font = "900 23px Inter, Arial, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(`#${reportPlace}`, x + columns.rank.x + 30, centerY);
-
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "#2d2d2d";
-  ctx.font = "900 24px Inter, Arial, sans-serif";
-  ctx.fillText(truncateText(ctx, reportTeamLabel(team), columns.name.width), x + columns.name.x, centerY);
-
-  ctx.font = "900 22px Inter, Arial, sans-serif";
-  if (mode === "overall") {
-    ctx.fillText(`${team.total.toLocaleString()} pts`, x + columns.weekPoints.x, centerY);
-  } else {
-    ctx.fillText(`${team.weekPoints.toLocaleString()} pts`, x + columns.weekPoints.x, centerY);
-    ctx.fillText(weekPlaceText, x + columns.weekPlace.x, centerY);
-  }
-
-  if (mode === "week") {
-    ctx.fillStyle = "#006747";
-    ctx.fillText(formatDop(team.weekMoney), x + columns.weekMoney.x, centerY);
-  }
-
-  const moneyHeight = Math.max(36, height - 26);
-  drawRoundRect(ctx, x + columns.totalMoney.x - 14, y + (height - moneyHeight) / 2, columns.totalMoney.width, moneyHeight, 12, "#006747");
-  ctx.fillStyle = "#f3ebd4";
-  ctx.font = "900 21px Inter, Arial, sans-serif";
-  ctx.fillText(formatDop(team.totalMoney), x + columns.totalMoney.x, centerY);
-}
-
-function reportRowColumns(width, mode) {
-  if (mode === "overall") {
-    return {
-      rank: { x: 18, width: 72 },
-      name: { x: 108, width: width * 0.45 },
-      score: { x: width * 0.58, width: 0 },
-      points: { x: width * 0.66, width: width * 0.14 },
-      weekPoints: { x: width * 0.5, width: width * 0.14 },
-      weekPlace: { x: width * 0.64, width: width * 0.14 },
-      weekMoney: { x: width * 0.68, width: 0 },
-      totalMoney: { x: width * 0.88, width: width * 0.18 },
-    };
-  }
-
-  return {
-    rank: { x: 18, width: 72 },
-    name: { x: 108, width: width * 0.27 },
-    score: { x: width * 0.45, width: width * 0.1 },
-    points: { x: width * 0.57, width: width * 0.11 },
-    weekPoints: { x: width * 0.43, width: width * 0.13 },
-    weekPlace: { x: width * 0.56, width: width * 0.12 },
-    weekMoney: { x: width * 0.72, width: width * 0.16 },
-    totalMoney: { x: width * 0.91, width: width * 0.16 },
-  };
-}
-
-function reportTeamLabel(team) {
-  return team.weekGolfScore ? `${team.name} · ${team.weekGolfScore}` : team.name;
-}
-
-function reportScoreValue(team) {
-  return team.weekGolfScore || "TBD";
-}
-
-function reportPointsValue(team, mode) {
-  const points = mode === "overall" ? team.total : team.weekPoints;
-  return points.toLocaleString();
-}
-
-function reportCardMetrics(team, mode) {
-  if (mode === "overall") {
-    return [
-      `PUNTOS: ${reportPointsValue(team, mode)}`,
-      `TOTAL: ${formatDop(team.totalMoney)}`,
-    ];
-  }
-
-  return [
-    `SCORE: ${reportScoreValue(team)}`,
-    `PUNTOS: ${reportPointsValue(team, mode)}`,
-    `SEM: ${formatDop(team.weekMoney)}`,
-    `TOTAL: ${formatDop(team.totalMoney)}`,
-  ];
-}
-
-function drawReportPill(ctx, x, y, width, height, text, fontSize) {
-  drawRoundRect(ctx, x, y, width, height, height / 2, "#18231d");
-  ctx.fillStyle = "#f3ebd4";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  fitText(ctx, text, x + width / 2, y + height / 2 + 1, width - 22, fontSize, 13);
-}
-
-function fitText(ctx, text, x, y, maxWidth, maxFontSize, minFontSize = 12) {
-  const value = String(text);
-  let size = maxFontSize;
-  do {
-    ctx.font = `900 ${size}px Inter, Arial, sans-serif`;
-    if (ctx.measureText(value).width <= maxWidth || size <= minFontSize) break;
-    size -= 1;
-  } while (size >= minFontSize);
-  ctx.fillText(value, x, y);
-}
-
-function drawMetricGrid(ctx, x, y, width, height, metrics, isPodium) {
-  if (isPodium && width < 700 && metrics.length === 4) {
-    const gap = 10;
-    const columns = 2;
-    const rows = 2;
-    const cellWidth = (width - gap) / columns;
-    const cellHeight = (height - gap) / rows;
-    metrics.forEach(([label, value], index) => {
-      const column = index % columns;
-      const row = Math.floor(index / columns);
-      const metricX = x + column * (cellWidth + gap);
-      const metricY = y + row * (cellHeight + gap);
-      const isMoneyTotal = label === "Dinero total";
-      drawRoundRect(ctx, metricX, metricY, cellWidth, cellHeight, 12, isMoneyTotal ? "#006747" : "rgba(243, 235, 212, 0.82)");
-      ctx.fillStyle = isMoneyTotal ? "#f3ebd4" : "#6b5a4c";
-      ctx.font = "900 10px Inter, Arial, sans-serif";
-      ctx.fillText(label.toUpperCase(), metricX + 12, metricY + 16);
-      ctx.fillStyle = isMoneyTotal ? "#f3ebd4" : "#2d2d2d";
-      ctx.font = "900 18px Inter, Arial, sans-serif";
-      ctx.fillText(truncateText(ctx, value, cellWidth - 24), metricX + 12, metricY + 37);
-    });
-    return;
-  }
-
-  const metricGap = 10;
-  const metricWidth = (width - metricGap * (metrics.length - 1)) / metrics.length;
-  metrics.forEach(([label, value], index) => {
-    const metricX = x + index * (metricWidth + metricGap);
-    const isMoneyTotal = label === "Dinero total";
-    drawRoundRect(ctx, metricX, y, metricWidth, height, 12, isMoneyTotal ? "#006747" : "rgba(243, 235, 212, 0.82)");
-    ctx.fillStyle = isMoneyTotal ? "#f3ebd4" : "#6b5a4c";
-    ctx.font = isPodium ? "900 12px Inter, Arial, sans-serif" : "900 10px Inter, Arial, sans-serif";
-    ctx.fillText(label.toUpperCase(), metricX + 12, y + (isPodium ? 26 : 20));
-    ctx.fillStyle = isMoneyTotal ? "#f3ebd4" : "#2d2d2d";
-    ctx.font = isPodium ? "900 24px Inter, Arial, sans-serif" : "900 17px Inter, Arial, sans-serif";
-    ctx.fillText(truncateText(ctx, value, metricWidth - 24), metricX + 12, y + (isPodium ? 60 : 43));
-  });
-}
-function loadImage(src) {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.decoding = "sync";
-    image.addEventListener("load", () => resolve(image), { once: true });
-    image.addEventListener("error", () => reject(new Error(`No se pudo cargar la imagen: ${src}`)), { once: true });
-    image.src = src;
-    if (image.complete && image.naturalWidth > 0) resolve(image);
-  });
-}
-
-function drawReportLogo(ctx, x, y, width, height, image = null) {
-  if (!image) throw new Error("HOYO 20 logo could not be loaded.");
-  drawRoundRect(ctx, x - 12, y - 10, width + 24, height + 20, 16, "rgba(243, 235, 212, 0.96)");
-  ctx.strokeStyle = "rgba(130, 77, 43, 0.34)";
-  ctx.lineWidth = 2;
-  strokeRoundRect(ctx, x - 12, y - 10, width + 24, height + 20, 16);
-
-  const imageRatio = image.naturalWidth / image.naturalHeight;
-  const boxRatio = width / height;
-  const drawWidth = imageRatio > boxRatio ? width : height * imageRatio;
-  const drawHeight = imageRatio > boxRatio ? width / imageRatio : height;
-  const drawX = x + (width - drawWidth) / 2;
-  const drawY = y + (height - drawHeight) / 2;
-  ctx.drawImage(image, drawX, drawY, drawWidth, drawHeight);
-}
-
-function drawRoundRect(ctx, x, y, width, height, radius, fillStyle) {
-  ctx.fillStyle = fillStyle;
-  ctx.beginPath();
-  roundedRectPath(ctx, x, y, width, height, radius);
-  ctx.fill();
-}
-
-function strokeRoundRect(ctx, x, y, width, height, radius) {
-  ctx.beginPath();
-  roundedRectPath(ctx, x, y, width, height, radius);
-  ctx.stroke();
-}
-
-function roundedRectPath(ctx, x, y, width, height, radius) {
-  const r = Math.min(radius, width / 2, height / 2);
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + width - r, y);
-  ctx.quadraticCurveTo(x + width, y, x + width, y + r);
-  ctx.lineTo(x + width, y + height - r);
-  ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
-  ctx.lineTo(x + r, y + height);
-  ctx.quadraticCurveTo(x, y + height, x, y + height - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
-function truncateText(ctx, text, maxWidth) {
-  const value = String(text);
-  if (ctx.measureText(value).width <= maxWidth) return value;
-  let output = value;
-  while (output.length > 1 && ctx.measureText(`${output}...`).width > maxWidth) {
-    output = output.slice(0, -1);
-  }
-  return `${output}...`;
-}
+window.notifyReportCopy = (message, error = false) => showToast(message, error ? "error" : undefined);
 
 function handleWeekLimitChange() {
   if (!requireAdmin()) return;
@@ -2930,8 +2423,8 @@ function handleStartDateChange() {
 }
 
 function checkAutoWeekSchedule() {
-  if (!applyAutoWeekFromStartDate()) return;
-  render();
+  if (applyAutoWeekFromStartDate()) { render(); return; }
+  if (Number(els.standingsList.dataset.completedWeek) !== overallCutoffWeek()) renderStandings();
 }
 
 function handleTeamCountChange() {
@@ -3301,7 +2794,6 @@ els.resetButton.addEventListener("click", () => {
   appState.categories[appState.activeCategory] = state;
   activeWeek = 1;
   selectedTeamId = null;
-  els.reportExport.hidden = true;
   render();
 });
 
@@ -3331,10 +2823,6 @@ els.toggleNamesButton.addEventListener("click", () => {
   els.toggleNamesButton.textContent = isHidden ? "Ocultar equipos" : "Editar equipos";
 });
 
-els.downloadWeekButton.addEventListener("click", () => downloadReportImage("week"));
-els.downloadOverallButton.addEventListener("click", () => downloadReportImage("overall"));
-els.copyReportImageButton.addEventListener("click", copyReportImageToClipboard);
-els.reportPreview.addEventListener("click", copyReportImageToClipboard);
 setupDropZone(els.teamPool, "pool");
 els.teamPool.addEventListener("click", () => {
   if (!requireAdmin()) return;

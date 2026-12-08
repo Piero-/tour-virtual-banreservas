@@ -134,6 +134,26 @@ rounded down to cents, leaving any indivisible cents undistributed. Removing
 the tie or changing a team's score/last holes restores normal awards. Shared
 awards are used by weekly results, cumulative standings and exported reports.
 
+The Reports menu copies the weekly results or overall standings as separate PNG
+images directly to the clipboard; there is no report preview/download step.
+Clipboard image copying requires HTTPS (or localhost) and browser permission.
+The PNG promise is passed to ClipboardItem during the user click, before loading
+the logo or rendering. Images use the compact framed social layout, with the
+winner above second/third and the remaining teams in a list. Names wrap in their
+own reserved area without ellipses; report height adapts to long names and up to
+20 teams. Weekly exports retain score, points, weekly money and total money;
+overall exports show accumulated points and total money. Shared tie awards are
+copied from the existing calculations, not recalculated by the image renderer.
+
+Official overall standings (on screen and copied image) stop at the last completed
+week, including points and accumulated prize money. A week completes when all
+active teams have a valid score (including E/0), or at 00:00 Wednesday in
+America/Santo_Domingo. With a tour start date, each seven-day tour week uses its
+first Wednesday on/after its start; future tour weeks never count early. Without
+a start date, the selected current week uses the current calendar Wednesday.
+Weekly results remain live. The overall PNG labels the completed week, not the
+week currently being edited; if no week is complete it is not generated.
+
 Tests without paid API calls:
 
 ```text

@@ -3,6 +3,7 @@ import Roulette from "./Roulette";
 import ScorecardImport from "./ScorecardImport";
 import IntelligenceCenter from "./IntelligenceCenter";
 import { rememberDetails } from "./remember-details";
+import { copySocialReportImage } from "./report-clipboard.js";
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
 const API_STATE_URL = `${API_BASE_URL}/api/state`;
@@ -21,6 +22,24 @@ export default function App() {
   const paymentBalance = useRef(null);
   const booted = useRef(false);
   const [copyingPayments, setCopyingPayments] = useState(false);
+  const copyingReportRef = useRef(false);
+  const [copyingReport, setCopyingReport] = useState(null);
+  function copyReport(mode) {
+    if (copyingReportRef.current) return;
+    const data = window.getSocialReportData?.(mode);
+    if (!data) return;
+    copyingReportRef.current = true;
+    setCopyingReport(mode);
+    const done = () => { copyingReportRef.current = false; setCopyingReport(null); };
+    try {
+      copySocialReportImage(data)
+        .then(() => window.notifyReportCopy?.(mode === "overall" ? "Clasificaci\u00f3n general copiada" : "Reporte semanal copiado"))
+        .catch(() => window.notifyReportCopy?.("No se pudo copiar el reporte. Revisa el permiso del portapapeles.", true))
+        .finally(done);
+    } catch (error) {
+      done(); window.notifyReportCopy?.(error.message, true);
+    }
+  }
   function copyPaymentsImage() {
     const data = window.getPaymentImageData?.();
     if (!data || copyingPayments) return;
@@ -101,7 +120,7 @@ export default function App() {
       const { downloadSeasonPdf } = await import("./season-pdf");
       return downloadSeasonPdf(archive);
     };
-    script.src = "/legacy-app.js?v=20261201-shared-ties";
+    script.src = "/legacy-app.js?v=20261208-completed-overall";
     script.async = false;
     document.body.appendChild(script);
   }, [ready, intelligencePage]);
@@ -197,8 +216,8 @@ export default function App() {
             <details className="action-menu tour-reports admin-only">
               <summary className="button menu-trigger">Reportes</summary>
               <div className="action-menu-list">
-                <button id="downloadWeekButton" className="menu-button" type="button">Reporte semana</button>
-                <button id="downloadOverallButton" className="menu-button" type="button">Reporte overall</button>
+                <button id="downloadWeekButton" className="menu-button" type="button" disabled={copyingReport !== null} onClick={() => copyReport("week")}>{copyingReport === "week" ? "Copiando..." : "Copiar reporte semanal"}</button>
+                <button id="downloadOverallButton" className="menu-button" type="button" disabled={copyingReport !== null} onClick={() => copyReport("overall")}>{copyingReport === "overall" ? "Copiando..." : "Copiar clasificaci\u00f3n general"}</button>
               </div>
             </details>
             <div className="session-actions">
@@ -279,7 +298,7 @@ export default function App() {
           <section className="panel standings-panel">
             <div className="panel-heading">
               <div>
-                <p className="eyebrow">Overall</p>
+                <p id="overallCutoffLabel" className="eyebrow">Overall</p>
                 <h2>Clasificación overall</h2>
               </div>
               <button id="toggleStandingsButton" className="icon-button" type="button" aria-controls="standingsList" title="Compactar clasificación" aria-label="Compactar clasificación">−</button>
@@ -365,17 +384,6 @@ export default function App() {
               <p className="eyebrow">Historial</p>
               <h2>Reportes</h2>
             </div>
-          </div>
-          <div id="reportExport" className="report-export" hidden>
-            <div>
-              <strong id="reportExportStatus">Imagen del reporte lista</strong>
-              <span>Revisa la vista previa y guarda la imagen cuando esté lista.</span>
-            </div>
-            <div className="report-actions">
-              <button id="copyReportImageButton" className="button secondary" type="button">Copiar imagen</button>
-              <a id="reportDownloadLink" className="button primary" href="#" download="reporte-resultados-equipos.png">Guardar imagen</a>
-            </div>
-            <img id="reportPreview" alt="Vista previa del reporte generado" />
           </div>
           <div className="table-scroll">
             <table id="reportTable"></table>
