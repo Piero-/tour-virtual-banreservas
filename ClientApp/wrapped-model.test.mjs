@@ -28,10 +28,11 @@ test('Slide reorder is immutable and bounded',()=>{const project=createWrappedPr
 test('Legacy bridge limits live history to completed weeks and excludes finance and members',()=>{
  const code=readFileSync(new URL('../app.js',import.meta.url),'utf8'),start=code.indexOf('window.getWrappedSources =');
  const archive={...structuredClone(source),id:'old',categoryId:'A',weeks:source.weeks.map(name=>({name})),snapshot:{secret:true}};
- const context=vm.createContext({window:{},requireAdmin:()=>true,overallCutoffWeek:()=>1,buildSeasonArchive:()=>structuredClone(archive),wrappedRecordedHoles:()=>[],appState:{activeCategory:'A',archives:[archive,{...archive,id:'other',categoryId:'C'}]}});
+ const context=vm.createContext({window:{},requireAdmin:()=>true,overallCutoffWeek:()=>1,buildSeasonArchive:()=>structuredClone(archive),buildPaymentLedger:()=>({totalTransfers:2500025}),wrappedRecordedHoles:()=>[],appState:{activeCategory:'A',archives:[archive,{...archive,id:'other',categoryId:'C'}]}});
  vm.runInContext(code.slice(start,code.indexOf('\n};',start)+3),context);
  const summaries=JSON.parse(JSON.stringify(context.window.getWrappedSources()));
  assert.equal(summaries.length,2);assert.equal(summaries[0].weeks.length,1);assert.equal(summaries[1].weeks.length,2);assert.equal(summaries[0].results[0].weeks.length,1);assert.equal(summaries[0].snapshot,undefined);assert.equal(summaries[0].results[0].members,undefined);
+ assert.equal(summaries[0].transferredTotal,25000.25);assert.equal(summaries[1].transferredTotal,25000.25);
 });
 test('Opening the creator cannot save or poll the underlying tour',async()=>{
  const code=readFileSync(new URL('../app.js',import.meta.url),'utf8');

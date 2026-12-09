@@ -2554,6 +2554,7 @@ window.getWrappedSources = () => {
   current.results = current.results.map(team => ({ ...team, weeks: team.weeks.slice(0, cutoff) }));
   const summaries = [current, ...appState.archives.filter(archive => (archive.categoryId || "A") === appState.activeCategory)];
   return summaries.map(source => ({ id: source.id, name: source.name, category: source.category,
+    transferredTotal:source.snapshot ? buildPaymentLedger(source.snapshot).totalTransfers / 100 : null,
     weeks: (source.weeks || []).map(week => week.name),
     results: (source.results || []).map(team => ({ id: team.id, name: team.name, weeks: team.weeks.map((week,index) => ({
       score: week.score || "", points: week.points || 0, place: week.place ?? null, money: week.money || 0,

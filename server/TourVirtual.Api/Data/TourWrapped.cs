@@ -104,10 +104,11 @@ public static class TourWrapped
                 typography[role] = Number(slide?["typography"]?[role] ?? JsonValue.Create(100), 50, 180);
             cleanSlides.Add(new JsonObject { ["id"] = id, ["type"] = type, ["tone"] = tone, ["enabled"] = Flag(slide?["enabled"]), ["typography"] = typography,
                 ["kicker"] = Text(slide?["kicker"], 80), ["title"] = Text(slide?["title"], 120), ["body"] = Text(slide?["body"], 360),
+                ["prizeTotal"] = slide?["prizeTotal"] is null ? null : JsonValue.Create(Number(slide["prizeTotal"],0,1e10)),
                 ["revealText"] = Text(slide?["revealText"], 200), ["options"] = options, ["answer"] = answer, ["image"] = image });
         }
         return new JsonObject { ["title"] = Text(project["title"], 100, "Tour Hoyo 20 Wrapped"), ["sourceId"] = Text(project["sourceId"], 80),
-            ["source"] = new JsonObject { ["name"] = Text(source["name"], 100), ["category"] = Text(source["category"], 80), ["weeks"] = cleanWeeks, ["teams"] = cleanTeams }, ["slides"] = cleanSlides };
+            ["source"] = new JsonObject { ["name"] = Text(source["name"], 100), ["category"] = Text(source["category"], 80), ["transferredTotal"] = source["transferredTotal"] is null ? null : JsonValue.Create(Number(source["transferredTotal"],0,1e10)), ["weeks"] = cleanWeeks, ["teams"] = cleanTeams }, ["slides"] = cleanSlides };
     }
 
     public static void Map(WebApplication app)

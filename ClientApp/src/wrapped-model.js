@@ -3,7 +3,9 @@ export const WRAPPED_STORY_TYPES = {text:"Clásica","story-impact":"Impacto tipo
 Object.entries(WRAPPED_STORY_TYPES).filter(([type])=>type!=="text").forEach(([type,label])=>{WRAPPED_TYPES[type]=`Historia · ${label}`;});
 export const wrappedStoryLines = text => String(text||"").split(/\n+/).map(line=>line.trim()).filter(Boolean);
 export const WRAPPED_HOLE_TYPES = {eagles:"Eagles",birdies:"Birdies",aces:"Hoyos en uno",pars:"Pares",doubles:"Dobles bogeys",triples:"Triples bogeys"};
-Object.assign(WRAPPED_TYPES,{"hole-stats":"Resultados de hoyos",money:"Dinero repartido"});
+Object.assign(WRAPPED_TYPES,{"hole-stats":"Resultados de hoyos",money:"Premios del tour"});
+export const wrappedMoneyAmount = value => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1e10 ? Math.round(value * 100) / 100 : null;
+export const wrappedPrizeTotal = (slide, source) => wrappedMoneyAmount(slide.prizeTotal) ?? wrappedMoneyAmount(source.transferredTotal) ?? 0;
 export function visibleWrappedHoleMetrics(stats) {
   return Object.entries(WRAPPED_HOLE_TYPES).flatMap(([type,label])=>{
     const metric=stats.holeMetrics[type];
@@ -36,6 +38,7 @@ export function wrappedHoles(input) {
 
 export function sanitizeWrappedSource(source) {
   return { name:String(source?.name || "Tour actual"), category:String(source?.category || "A, B y C"),
+    transferredTotal:wrappedMoneyAmount(source?.transferredTotal),
     weeks:(source?.weeks || []).slice(0,11).map(week=>String(typeof week === "string" ? week : week.name)),
     teams:(source?.results || source?.teams || []).slice(0,20).map(team=>({ id:String(team.id), name:String(team.name),
       weeks:(team.weeks || []).slice(0,(source?.weeks || []).length).map(week=>({ score:relativeScore(week.score) === null ? "" : scoreLabel(relativeScore(week.score)),

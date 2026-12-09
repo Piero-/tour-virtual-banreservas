@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowLeft, Share2, Link, RotateCcw, Play, Pause, Check, X, FlipHorizontal } from "lucide-react";
-import { wrappedStats, wrappedRankings, wrappedNumber, scoreLabel, wrappedTypography, wrappedStoryLines, visibleWrappedHoleMetrics } from "./wrapped-model.js";
+import { wrappedStats, wrappedRankings, wrappedNumber, scoreLabel, wrappedTypography, wrappedStoryLines, visibleWrappedHoleMetrics, wrappedPrizeTotal } from "./wrapped-model.js";
 import { fitWrappedContent } from "./wrapped-fit.js";
 
 function FittedSlideContent({children,slide,source,answer,revealed,teamId}) {
@@ -111,7 +111,7 @@ function SlideBody({ slide, source, stats, active, answers, answer, revealed, re
         <small className="wrapped-stat-coverage">{metric.knownHoles?`${metric.knownHoles} hoyos registrados · ${metric.coveredRounds} de ${stats.rounds} rondas`:slide.type==="aces"?"Sin golpes individuales registrados.":"Sin tarjetas de hoyos registradas."}</small>
       </div>;
     }
-    case "money": return <div className="wrapped-money"><span className="wrapped-money-label">GRAN TOTAL · DOP</span><strong className={`wrapped-money-total${wrappedNumber(stats.money).length>8?" is-long":""}`}>$<Count value={stats.money} active={active}/></strong>{stats.money>0?<ol className="wrapped-money-podium">{stats.moneyRanking.filter(team=>team.money>0).slice(0,3).map((team,i)=><li key={team.id} className={`place-${i}`}><span>{String(team.moneyRank).padStart(2,"0")}</span><strong>{team.name}</strong><b>${wrappedNumber(team.money)}</b></li>)}</ol>:<p className="wrapped-empty">Aún no hay premios registrados.</p>}</div>;
+    case "money": { const total=wrappedPrizeTotal(slide,source);return <div className="wrapped-money"><span className="wrapped-money-label">EN PREMIOS DEL TOUR · DOP</span><strong className={`wrapped-money-total${wrappedNumber(total).length>8?" is-long":""}`}>$<Count value={total} active={active}/></strong>{stats.money>0?<ol className="wrapped-money-podium">{stats.moneyRanking.filter(team=>team.money>0).slice(0,3).map((team,i)=><li key={team.id} className={`place-${i}`}><span>{String(team.moneyRank).padStart(2,"0")}</span><strong>{team.name}</strong><b>${wrappedNumber(team.money)}</b></li>)}</ol>:<p className="wrapped-empty">Aún no hay premios registrados.</p>}</div>; }
     case "cover": return <div className="wrapped-cover-word" aria-label="Wrapped">WRAP<br/>PED<span>20</span></div>;
     case "numbers": return <div className="wrapped-numbers"><div><strong><Count value={stats.rounds} active={active}/></strong><span>resultados registrados</span></div><div><strong><Count value={stats.teams.length} active={active}/></strong><span>equipos</span></div><div><strong><Count value={stats.weeks} active={active}/></strong><span>semanas</span></div></div>;
     case "quiz": {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUp, ArrowDown, Plus, X, Trash2, Eye, EyeOff, Save, Copy, ExternalLink, Upload, RefreshCw, Check, CloudOff } from "lucide-react";
 import WrappedPlayer from "./WrappedPlayer";
 import WrappedLoading from "./WrappedLoading";
-import { WRAPPED_TYPES, WRAPPED_STORY_TYPES, WRAPPED_TONES, WRAPPED_FONT_ROLES, wrappedTypography, createWrappedProject, createWrappedSlide, moveWrappedSlide, sanitizeWrappedSource, consolidateWrappedHoleSlides } from "./wrapped-model.js";
+import { WRAPPED_TYPES, WRAPPED_STORY_TYPES, WRAPPED_TONES, WRAPPED_FONT_ROLES, wrappedTypography, createWrappedProject, createWrappedSlide, moveWrappedSlide, sanitizeWrappedSource, consolidateWrappedHoleSlides, wrappedPrizeTotal } from "./wrapped-model.js";
 import "./wrapped.css";
 import { PHOTO_ACCEPT, normalizeMobilePhoto } from "./mobile-photo.js";
 
@@ -28,6 +28,7 @@ export default function WrappedCreator({ apiBase="" }) {
         const options=window.getWrappedSources();if(cancelled)return;setSources(options);
         const draft=await request("/draft");if(cancelled)return;
         const initial=consolidateWrappedHoleSlides(draft.project||createWrappedProject(options[0]||{weeks:[],results:[]}));
+        if(initial.source.transferredTotal==null){const source=options.find(item=>item.id===initial.sourceId);if(source)initial.source={...initial.source,transferredTotal:source.transferredTotal};}
         revision.current=draft.revision;latest.current=initial;saved.current=draft.project?JSON.stringify(draft.project):"";
         setProject(initial);setSelected(initial.slides[0]?.id||"");setPublished(draft.publishedId||null);setStatus(draft.project?"Guardado":"Sin guardar");
         try{const local=JSON.parse(localStorage.getItem(backupKey)||"null");if(local?.project){const recovered=consolidateWrappedHoleSlides(local.project);if(JSON.stringify(recovered)!==JSON.stringify(initial))setRecovery(recovered);}}catch{/* Ignore an unavailable recovery copy. */}
@@ -91,6 +92,7 @@ export default function WrappedCreator({ apiBase="" }) {
         <div className="wrapped-tone-picker" aria-label="Paleta">{Object.entries(WRAPPED_TONES).map(([key,label])=><button key={key} type="button" className={`wrapped-swatch tone-${key}`} title={label} aria-label={label} aria-pressed={slide.tone===key} onClick={()=>editSlide({tone:key})}>{slide.tone===key&&<Check size={19}/>}</button>)}</div>
         {slide.type==="quiz"&&<div className="wrapped-quiz-editor"><h3>Respuestas</h3>{slide.options.map((option,i)=><div key={i}><input type="radio" name="quiz-answer" aria-label={`Respuesta correcta ${i+1}`} checked={slide.answer===i} onChange={()=>editSlide({answer:i})}/><input aria-label={`Opción ${i+1}`} value={option} maxLength={100} onChange={e=>editSlide({options:slide.options.map((v,j)=>j===i?e.target.value:v)})}/><button type="button" className="wrapped-icon" title="Quitar respuesta" aria-label={`Quitar respuesta ${i+1}`} disabled={slide.options.length<=2} onClick={()=>editSlide({options:slide.options.filter((_,j)=>j!==i),answer:slide.answer===i?0:slide.answer>i?slide.answer-1:slide.answer})}><X size={16}/></button></div>)}<button className="wrapped-command" type="button" disabled={slide.options.length===4} onClick={()=>editSlide({options:[...slide.options,""]})}><Plus size={15}/>Respuesta</button><label>Texto al revelar<textarea rows={2} maxLength={200} value={slide.revealText} onChange={e=>editSlide({revealText:e.target.value})}/></label></div>}
         {(slide.type==="text"||slide.type==="story-photo")&&<div className="wrapped-photo-field"><label>Foto<input type="file" accept={PHOTO_ACCEPT} onChange={e=>{photo(e.target.files[0]);e.target.value="";}}/></label>{slide.image&&<button type="button" className="wrapped-command" onClick={()=>editSlide({image:""})}><Trash2 size={15}/>Quitar foto</button>}</div>}
+        {slide.type==="money"&&<label>Premios del tour · DOP<input type="number" min="0" max="10000000000" step="0.01" value={slide.prizeTotal??wrappedPrizeTotal(slide,project.source)} onChange={e=>{if(e.target.value==="")editSlide({prizeTotal:null});else if(e.target.validity.valid)editSlide({prizeTotal:Number(e.target.value)});}}/><button type="button" className="wrapped-command" onClick={()=>editSlide({prizeTotal:null})}><RefreshCw size={15}/>Usar transferencias realizadas</button></label>}
         {slide.type==="cards"&&<label>Tarjeta en vista previa<select value={previewTeam} onChange={e=>setPreviewTeam(e.target.value)}><option value="">Primer equipo</option>{project.source.teams.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select></label>}
         </>}
         {published&&<div className="wrapped-publication"><a href={publicUrl} target="_blank" rel="noreferrer">Ver Wrapped publicado <ExternalLink size={14}/></a><button type="button" className="wrapped-command danger" onClick={unpublish}>Retirar publicación</button></div>}
