@@ -369,6 +369,10 @@ app.MapPost("/api/presence", async (JsonElement payload, HttpContext context, Ap
     });
 });
 
+app.MapFallbackToFile("/tour-a/wrapped", "wrapped.html");
+app.MapFallbackToFile("/tour-c/wrapped", "wrapped.html");
+app.MapFallbackToFile("/tour-a/wrapped/{**path}", "wrapped.html");
+app.MapFallbackToFile("/tour-c/wrapped/{**path}", "wrapped.html");
 app.MapFallbackToFile("index.html");
 
 app.Run();

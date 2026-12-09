@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUp, ArrowDown, Plus, X, Trash2, Eye, EyeOff, Save, Copy, ExternalLink, Upload, RefreshCw, Check, CloudOff } from "lucide-react";
 import WrappedPlayer from "./WrappedPlayer";
+import WrappedLoading from "./WrappedLoading";
 import { WRAPPED_TYPES, WRAPPED_STORY_TYPES, WRAPPED_TONES, WRAPPED_FONT_ROLES, wrappedTypography, createWrappedProject, createWrappedSlide, moveWrappedSlide, sanitizeWrappedSource, consolidateWrappedHoleSlides } from "./wrapped-model.js";
 import "./wrapped.css";
 import { PHOTO_ACCEPT, normalizeMobilePhoto } from "./mobile-photo.js";
@@ -71,7 +72,8 @@ export default function WrappedCreator({ apiBase="" }) {
       if(image.length>650000)throw new Error("La foto sigue siendo muy grande. Usa una versión más pequeña.");editSlide({image});
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
-  const publicUrl=published?`${location.origin}${base}/wrapped/${published}`:"";
+  if(!project&&!error)return <WrappedLoading label="Preparando el estudio"/>;
+  const publicUrl=published?`${location.origin}${base}/wrapped/${published}?v=wrapped-20261209`:"";
   return <main className="wrapped-studio">
     <header className="wrapped-studio-header"><a href={base} className="wrapped-icon" title="Volver al tour" aria-label="Volver al tour"><ArrowLeft size={20}/></a><img src="/assets/pnglogo.png" alt="Hoyo 20"/><div><span>ESTUDIO · {category==="A"?"A, B Y C":"C"}</span><h1>Tour Wrapped</h1></div><div className="wrapped-studio-actions"><span className="wrapped-save-state" role="status">{status==="Guardado"?<Check size={14}/>:status==="No guardado"?<CloudOff size={14}/>:null}{status}</span><button type="button" className="wrapped-icon" disabled={!project||busy} title="Guardar borrador" aria-label="Guardar borrador" onClick={()=>save().catch(e=>setError(e.message))}><Save size={19}/></button>{publicUrl&&<a className="wrapped-icon" href={publicUrl} target="_blank" rel="noreferrer" title="Abrir publicación" aria-label="Abrir publicación"><ExternalLink size={19}/></a>}<button className="wrapped-command primary" type="button" disabled={!project||busy||!project.slides.some(s=>s.enabled)} onClick={publish}><Upload size={16}/>{busy?"Un momento...":published?"Actualizar publicación":"Publicar"}</button></div></header>
     {error&&<div className="wrapped-alert" role="alert">{error}<button type="button" className="wrapped-icon" title="Cerrar aviso" aria-label="Cerrar aviso" onClick={()=>setError("")}><X size={16}/></button></div>}

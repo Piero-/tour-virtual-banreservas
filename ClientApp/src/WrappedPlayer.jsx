@@ -1,6 +1,28 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowLeft, Share2, Link, RotateCcw, Play, Pause, Check, X, FlipHorizontal } from "lucide-react";
 import { wrappedStats, wrappedRankings, wrappedNumber, scoreLabel, wrappedTypography, wrappedStoryLines, visibleWrappedHoleMetrics } from "./wrapped-model.js";
+import { fitWrappedContent } from "./wrapped-fit.js";
+
+function FittedSlideContent({children,slide,source,answer,revealed,teamId}) {
+  const frame=useRef(null),content=useRef(null),last=useRef('');
+  const signature=()=>`${frame.current.clientWidth}:${frame.current.clientHeight}:${content.current.offsetHeight}:${content.current.scrollWidth}`;
+  const fit=()=>{if(!frame.current||!content.current)return;fitWrappedContent(frame.current,content.current);last.current=signature();};
+  useLayoutEffect(fit,[slide,source,answer,revealed,teamId]);
+  useLayoutEffect(()=>{
+    let pending=0,force=false;
+    const schedule=changed=>{
+      force||=changed;if(pending)return;
+      pending=requestAnimationFrame(()=>{pending=0;if(force||signature()!==last.current)fit();force=false;});
+    };
+    const resize=new ResizeObserver(()=>schedule(false));resize.observe(frame.current);resize.observe(content.current);
+    const mutations=new MutationObserver(records=>{
+      if(records.some(record=>{const element=record.target.nodeType===1?record.target:record.target.parentElement;return !element?.closest('.wrapped-count');}))schedule(true);
+    });
+    mutations.observe(content.current,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['open']});
+    return()=>{resize.disconnect();mutations.disconnect();cancelAnimationFrame(pending);};
+  },[]);
+  return <div ref={frame} className="wrapped-slide-main"><div ref={content} className="wrapped-slide-content">{children}</div></div>;
+}
 
 function Count({ value, active }) {
   const [shown,setShown]=useState(value);
@@ -16,8 +38,8 @@ function Race({ source, active, slideId }) {
   const [week,setWeek]=useState(Math.max(0,source.weeks.length-1)),[playing,setPlaying]=useState(false);
   const lanes=useRef(null),positions=useRef(new Map()),previousSource=useRef(source);
   function rememberPositions(){
-    if(!lanes.current)return;const top=lanes.current.getBoundingClientRect().top;
-    positions.current=new Map([...lanes.current.children].map(row=>[row.dataset.teamId,row.getBoundingClientRect().top-top]));
+    if(!lanes.current)return;const bounds=lanes.current.getBoundingClientRect(),scale=lanes.current.offsetHeight?bounds.height/lanes.current.offsetHeight:1;
+    positions.current=new Map([...lanes.current.children].map(row=>[row.dataset.teamId,(row.getBoundingClientRect().top-bounds.top)/(scale||1)]));
   }
   useLayoutEffect(()=>{
     if(!lanes.current)return;
@@ -120,6 +142,7 @@ async function captureSlide(element) {
   const canvas=await html2canvas(element,{scale:2,backgroundColor:null,useCORS:true,logging:false,ignoreElements:el=>el.hasAttribute("data-no-capture"),onclone:doc=>{
     const style=doc.createElement("style");style.textContent=".wrapped-slide *,.wrapped-slide::before,.wrapped-slide::after{animation:none!important;transition:none!important}.wrapped-slide::after{background-position:50% 50%!important}";doc.head.appendChild(style);
     doc.querySelectorAll(".wrapped-count").forEach(counter=>{counter.textContent=counter.dataset.finalValue;});
+    doc.querySelectorAll(".wrapped-slide-main").forEach(frame=>fitWrappedContent(frame,frame.querySelector('.wrapped-slide-content')));
   }});
   return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("No se pudo crear la imagen.")),"image/png"));
 }
@@ -178,10 +201,10 @@ export default function WrappedPlayer({ project, preview=false, selectedId, onVi
       {slides.map((slide,index)=><section key={slide.id} ref={el=>{if(el)sections.current.set(slide.id,el);else sections.current.delete(slide.id);}} data-slide-id={slide.id} style={Object.fromEntries(Object.entries(wrappedTypography(slide)).map(([role,value])=>[`--wrapped-${role}-scale`,value/100]))} className={`wrapped-slide tone-${slide.tone} type-${slide.type}${active===index?" is-active":""}`} aria-labelledby={`wrapped-title-${slide.id}`}>
         {slide.type==="story-photo"&&<div className={`wrapped-photo-backdrop${slide.image?"":" is-empty"}`} aria-hidden="true"><img src={slide.image||"/assets/pnglogo.png"} alt=""/></div>}
         <div className="wrapped-slide-brand"><img src="/assets/pnglogo.png" alt="Hoyo 20"/><span>TOUR<br/><b>WRAPPED</b></span><small>{preview&&!slide.enabled?"OCULTO":project.source.category}</small></div>
-        <div className="wrapped-slide-main"><p className="wrapped-kicker">{slide.kicker}</p><h2 id={`wrapped-title-${slide.id}`} className={`wrapped-title${slide.title.length>60?" is-long":""}`}>{slide.type==="story-impact"?slide.title.split(/\s+/).filter(Boolean).map((word,i)=><span className="wrapped-impact-word" style={{"--word-delay":`${Math.min(i,10)*65}ms`}} key={i}>{word}{" "}</span>):slide.title}</h2>
+        <FittedSlideContent slide={slide} source={project.source} answer={answers[slide.id]} revealed={reveals[slide.id]} teamId={teamId}><p className="wrapped-kicker">{slide.kicker}</p><h2 id={`wrapped-title-${slide.id}`} className={`wrapped-title${slide.title.length>60?" is-long":""}`}>{slide.type==="story-impact"?slide.title.split(/\s+/).filter(Boolean).map((word,i)=><span className="wrapped-impact-word" style={{"--word-delay":`${Math.min(i,10)*65}ms`}} key={i}>{word}{" "}</span>):slide.title}</h2>
           {slide.body&&slide.type!=="story-sequence"&&<p className="wrapped-body">{slide.body}</p>}
           <SlideBody slide={slide} source={project.source} stats={stats} active={active===index} answers={answers} answer={answer} revealed={reveals[slide.id]} reveal={()=>setReveals(old=>({...old,[slide.id]:true}))} teamId={teamId}/>
-        </div>
+        </FittedSlideContent>
         <div className="wrapped-slide-footer"><span>{project.source.name}</span><span>HOYO 20</span></div>
       </section>)}
     </div>

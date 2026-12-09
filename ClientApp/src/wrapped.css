@@ -85,8 +85,9 @@
 .wrapped-slide-brand img{width:40px;height:40px;object-fit:contain;border-radius:4px;background:#f3ebd4;padding:4px}
 .wrapped-slide-brand b{font-size:13px}
 .wrapped-slide-brand small{margin-left:auto;font-size:11px;border:1px solid var(--slide-line);padding:6px 8px;max-width:140px;overflow-wrap:anywhere}
-.wrapped-slide-main{width:100%;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:safe center;position:relative;gap:16px;z-index:1;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--slide-accent) transparent}
-.wrapped-slide-main>*{flex-shrink:0}
+.wrapped-slide-main{width:100%;flex:1;min-width:0;min-height:0;position:relative;gap:16px;z-index:1;overflow:hidden;overflow:clip}
+.wrapped-slide-content{position:absolute;left:50%;top:50%;width:100%;display:flex;flex-direction:column;gap:inherit;transform:translate(-50%,-50%) scale(var(--wrapped-content-fit,1));transform-origin:center;min-width:0}
+.wrapped-slide-content>*{flex-shrink:0}
 .wrapped-kicker{font-size:calc(12px * var(--wrapped-kicker-scale,1));line-height:1.4;font-weight:700;margin:0;color:var(--slide-accent);text-transform:uppercase;overflow-wrap:anywhere}
 .wrapped-title{font-size:calc(58px * var(--wrapped-title-scale,1));line-height:1.02;font-weight:900;margin:0;max-width:850px;overflow-wrap:anywhere;letter-spacing:0;text-wrap:balance}
 .wrapped-title.is-long{font-size:calc(40px * var(--wrapped-title-scale,1))}
@@ -196,7 +197,7 @@
 .wrapped-award-ties summary{cursor:pointer;list-style:none;display:flex;flex-direction:column;gap:8px}
 .wrapped-award-ties summary::-webkit-details-marker{display:none}
 .wrapped-award-ties summary span{border-bottom:1px solid var(--slide-line);align-self:flex-start;padding-bottom:3px}
-.wrapped-award-ties ul{font-size:13px;line-height:1.5;margin:12px 0 0;padding:0;list-style:none;max-height:120px;overflow:auto}
+.wrapped-award-ties ul{font-size:13px;line-height:1.5;margin:12px 0 0;padding:0;list-style:none}
 .wrapped-award-ties li{padding:5px 0;border-bottom:1px solid var(--slide-line);overflow-wrap:anywhere}
 .wrapped-story-photo{min-height:0;max-height:320px;width:100%;object-fit:cover;border-radius:3px;aspect-ratio:4/3}
 .type-story-impact:before{content:"";position:absolute;inset:0;background:var(--slide-accent);opacity:.1;clip-path:polygon(82% 0,100% 0,100% 100%,48% 100%);pointer-events:none}
@@ -214,6 +215,7 @@
 .wrapped-photo-backdrop:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#03150d80 0%,#03150d18 26%,#03150d70 48%,#03150df0 100%)}
 .wrapped-photo-backdrop.is-empty img{width:60%;height:auto;object-fit:contain;opacity:.22}
 .type-story-photo .wrapped-slide-main{justify-content:safe flex-end;padding-bottom:35px}
+.type-story-photo .wrapped-slide-content{top:auto;bottom:35px;transform:translateX(-50%) scale(var(--wrapped-content-fit,1));transform-origin:bottom center}
 .type-story-photo .wrapped-title{font-size:calc(68px * var(--wrapped-title-scale,1));max-width:850px;text-transform:uppercase;line-height:1.02}
 .type-story-photo .wrapped-title.is-long{font-size:calc(44px * var(--wrapped-title-scale,1))}
 .type-story-photo .wrapped-body{max-width:580px;white-space:pre-line}
@@ -324,6 +326,7 @@
   .type-story-photo .wrapped-title{font-size:calc(44px * var(--wrapped-title-scale,1))}
   .type-story-photo .wrapped-title.is-long{font-size:calc(32px * var(--wrapped-title-scale,1))}
   .type-story-photo .wrapped-slide-main{padding-bottom:20px}
+  .type-story-photo .wrapped-slide-content{bottom:20px}
   .type-story-sequence .wrapped-slide-main{gap:20px}
   .wrapped-story-beat{grid-template-columns:28px minmax(0,1fr);gap:12px;padding:17px 0}
   .wrapped-story-beat p{font-size:calc(24px * var(--wrapped-body-scale,1))}
@@ -375,6 +378,7 @@
   .type-story-photo .wrapped-title{font-size:calc(36px * var(--wrapped-title-scale,1))}
   .type-story-photo .wrapped-title.is-long{font-size:calc(28px * var(--wrapped-title-scale,1))}
   .type-story-photo .wrapped-slide-main{padding-bottom:8px}
+  .type-story-photo .wrapped-slide-content{bottom:8px}
   .wrapped-story-beat{padding:12px 0}
   .wrapped-story-beat p{font-size:calc(21px * var(--wrapped-body-scale,1))}
   .wrapped-slide{gap:12px}

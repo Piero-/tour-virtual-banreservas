@@ -1,0 +1,28 @@
+.wrapped-loading{position:fixed;inset:0;z-index:80;min-width:320px;min-height:100dvh;display:grid;place-items:center;overflow:hidden;isolation:isolate;color:#f3ebd4;background:linear-gradient(145deg,#16583e 0%,#082b1d 42%,#04180f 100%);font-family:Arial,Helvetica,sans-serif;letter-spacing:0}
+.wrapped-loading *{box-sizing:border-box;letter-spacing:0}
+.wrapped-loading:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(112deg,transparent 20%,#d3ac5417 48%,transparent 76%);background-size:200% 100%;animation:wrapped-loading-light 5s ease-in-out infinite alternate}
+.wrapped-loading-grain{position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(125deg,#e5f2ce0a 0 1px,transparent 1px 54px);pointer-events:none}
+.wrapped-loading-stage{width:min(680px,calc(100% - 64px));padding:48px 0;animation:wrapped-loading-enter .8s cubic-bezier(.16,1,.3,1) both}
+.wrapped-loading-brand{display:flex;align-items:center;gap:17px;padding-bottom:28px;border-bottom:1px solid #c6d6b83b}
+.wrapped-loading-brand img{width:72px;height:72px;object-fit:contain;padding:7px;background:#f3ebd4;border-radius:6px}
+.wrapped-loading-brand div{display:flex;flex-direction:column;gap:7px}
+.wrapped-loading-brand span{font-size:10px;font-weight:700;color:#bacbb7}
+.wrapped-loading-brand strong{font-size:30px;line-height:1;font-weight:900}
+.wrapped-loading-title{font-size:150px;line-height:.83;font-weight:900;margin:40px 0;letter-spacing:0}
+.wrapped-loading-title>span{display:block;position:relative;overflow:hidden;animation:wrapped-loading-type .95s cubic-bezier(.16,1,.3,1) .1s both}
+.wrapped-loading-title>span+span{animation-delay:.22s;margin-top:8px}
+.wrapped-loading-title b{font-size:110px;position:absolute;right:0;bottom:0;font-weight:900;color:#d3ac54;line-height:1}
+.wrapped-loading-status{display:flex;justify-content:space-between;align-items:center;gap:20px;font-size:12px;line-height:1.4;color:#c5d1bd;margin-bottom:13px}
+.wrapped-loading-status>span+span{font-size:9px;color:#d3ac54;font-weight:700;text-align:right}
+.wrapped-loading-progress{height:3px;width:100%;background:#bad0b32b;overflow:hidden}
+.wrapped-loading-progress span{display:block;width:36%;height:100%;background:#d3ac54;animation:wrapped-loading-progress 1.8s cubic-bezier(.4,0,.2,1) infinite}
+.wrapped-loading-footer{position:absolute;bottom:max(24px,env(safe-area-inset-bottom));left:32px;right:32px;display:flex;justify-content:space-between;font-size:9px;font-weight:700;color:#93aa97}
+@keyframes wrapped-loading-progress{from{transform:translateX(-110%)}to{transform:translateX(390%)}}
+@keyframes wrapped-loading-light{from{background-position:100% 50%}to{background-position:0 50%}}
+@keyframes wrapped-loading-enter{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes wrapped-loading-type{from{opacity:0;clip-path:inset(100% 0 0)}to{opacity:1;clip-path:inset(0)}}
+@media(max-width:700px){.wrapped-loading-stage{width:calc(100% - 48px)}.wrapped-loading-title{font-size:96px;margin:32px 0}.wrapped-loading-title b{font-size:70px}.wrapped-loading-brand img{width:58px;height:58px}.wrapped-loading-brand strong{font-size:26px}.wrapped-loading-status>span+span{display:none}}
+@media(max-width:370px){.wrapped-loading-title{font-size:76px}.wrapped-loading-title b{font-size:54px}}
+@media(max-height:600px){.wrapped-loading-stage{padding:16px 0}.wrapped-loading-brand{padding-bottom:18px}.wrapped-loading-brand img{width:48px;height:48px}.wrapped-loading-title{font-size:76px;margin:24px 0}.wrapped-loading-title b{font-size:54px}.wrapped-loading-footer{bottom:14px}}
+@media(max-height:420px){.wrapped-loading-stage{padding:8px 0}.wrapped-loading-brand{padding-bottom:12px}.wrapped-loading-brand img{width:40px;height:40px}.wrapped-loading-title{font-size:64px;margin:16px 0}.wrapped-loading-title b{font-size:44px}.wrapped-loading-footer{display:none}}
+@media(prefers-reduced-motion:reduce){.wrapped-loading:before,.wrapped-loading *{animation:none!important}.wrapped-loading-progress span{transform:translateX(90%)}}

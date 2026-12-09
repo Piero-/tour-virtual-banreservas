@@ -3,6 +3,7 @@ import Roulette from "./Roulette";
 import ScorecardImport from "./ScorecardImport";
 import IntelligenceCenter from "./IntelligenceCenter";
 import HoleRegister from "./HoleRegister";
+import WrappedLoading from "./WrappedLoading";
 import { rememberDetails } from "./remember-details";
 import { copySocialReportImage } from "./report-clipboard.js";
 
@@ -132,6 +133,7 @@ export default function App() {
   }, [ready, intelligencePage, wrappedPublicPage]);
 
   if (!ready) {
+    if(wrappedCreatorPage||wrappedPublicPage)return <WrappedLoading/>;
     return (
       <main className="splash-screen" aria-busy="true" aria-live="polite">
         <section className="splash-card">
@@ -152,11 +154,11 @@ export default function App() {
   }
 
   if (intelligencePage) return <IntelligenceCenter apiBase={API_BASE_URL} />;
-  if (wrappedPublicPage) return <Suspense fallback={<p>Cargando Wrapped...</p>}><WrappedPage apiBase={API_BASE_URL}/></Suspense>;
+  if (wrappedPublicPage) return <Suspense fallback={<WrappedLoading/>}><WrappedPage apiBase={API_BASE_URL}/></Suspense>;
 
   return (
     <>
-      {wrappedCreatorPage && <Suspense fallback={<p>Cargando editor...</p>}><WrappedCreator apiBase={API_BASE_URL}/></Suspense>}
+      {wrappedCreatorPage && <Suspense fallback={<WrappedLoading label="Preparando el estudio"/>}><WrappedCreator apiBase={API_BASE_URL}/></Suspense>}
       <main className="app-shell" hidden={roulettePage || wrappedCreatorPage}>
         <header className="topbar tour-topbar">
           <div className="brand-lockup">
