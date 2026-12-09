@@ -9,7 +9,7 @@ function Count({ value, active }) {
     let frame,start;const tick=time=>{start??=time;const p=Math.min(1,(time-start)/850);setShown(p===1?value:Math.round(value*(1-(1-p)**3)));if(p<1)frame=requestAnimationFrame(tick);};
     frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame);
   },[value,active]);
-  return wrappedNumber(shown);
+  return <span className="wrapped-count" data-final-value={wrappedNumber(value)}>{wrappedNumber(shown)}</span>;
 }
 
 function Race({ source, active, slideId }) {
@@ -61,8 +61,8 @@ function TeamCards({ stats, teamId }) {
     <button type="button" className={`wrapped-trading-card${flipped?" is-flipped":""}`} aria-label={`Girar tarjeta de ${team.name}`} onClick={()=>setFlipped(!flipped)}>
       <span className="wrapped-card-top"><b>HOYO 20</b><FlipHorizontal size={20}/></span>
       <span className="wrapped-card-name">{team.name}</span>
-      {!flipped?<><span className="wrapped-card-rank">{String(team.rank).padStart(2,"0")}</span><span className="wrapped-card-bottom"><strong>{wrappedNumber(team.points)} <small>PTS</small></strong><span>{club}</span></span></>
-        :<span className="wrapped-card-facts"><span>Mejor ronda <b>{scoreLabel(team.best)}</b></span><span>Rondas jugadas <b>{team.played}</b></span><span>Victorias <b>{team.wins}</b></span><span>Podios <b>{team.podiums}</b></span></span>}
+      <span className="wrapped-card-face" key={`${team.id}:${flipped}`}>{!flipped?<><span className="wrapped-card-rank">{String(team.rank).padStart(2,"0")}</span><span className="wrapped-card-bottom"><strong>{wrappedNumber(team.points)} <small>PTS</small></strong><span>{club}</span></span></>
+        :<span className="wrapped-card-facts"><span>Mejor ronda <b>{scoreLabel(team.best)}</b></span><span>Rondas jugadas <b>{team.played}</b></span><span>Victorias <b>{team.wins}</b></span><span>Podios <b>{team.podiums}</b></span></span>}</span>
     </button>
     <div className="wrapped-card-nav"><button type="button" className="wrapped-icon" aria-label="Equipo anterior" title="Anterior" disabled={index===0} onClick={()=>{setIndex(index-1);setFlipped(false);}}><ArrowLeft size={20}/></button><span>{index+1} / {stats.teams.length}</span><button type="button" className="wrapped-icon" aria-label="Siguiente equipo" title="Siguiente" disabled={index===stats.teams.length-1} onClick={()=>{setIndex(index+1);setFlipped(false);}}><ArrowLeft size={20} style={{transform:"rotate(180deg)"}}/></button></div>
   </div>;
@@ -115,7 +115,10 @@ async function captureSlide(element) {
   await document.fonts?.ready;
   await Promise.all([...element.querySelectorAll("img")].map(img=>img.decode().catch(()=>{})));
   const {default:html2canvas}=await import("html2canvas");
-  const canvas=await html2canvas(element,{scale:2,backgroundColor:null,useCORS:true,logging:false,ignoreElements:el=>el.hasAttribute("data-no-capture"),onclone:doc=>{const style=doc.createElement("style");style.textContent=".wrapped-slide *{animation:none!important;transition:none!important}";doc.head.appendChild(style);}});
+  const canvas=await html2canvas(element,{scale:2,backgroundColor:null,useCORS:true,logging:false,ignoreElements:el=>el.hasAttribute("data-no-capture"),onclone:doc=>{
+    const style=doc.createElement("style");style.textContent=".wrapped-slide *,.wrapped-slide::before,.wrapped-slide::after{animation:none!important;transition:none!important}.wrapped-slide::after{background-position:50% 50%!important}";doc.head.appendChild(style);
+    doc.querySelectorAll(".wrapped-count").forEach(counter=>{counter.textContent=counter.dataset.finalValue;});
+  }});
   return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("No se pudo crear la imagen.")),"image/png"));
 }
 
