@@ -314,6 +314,7 @@ export default function ScorecardImport({ mobileCameraSlot }) {
       }
       const aliases = [...messagesByKey.values()].filter(Boolean);
       const message = window.applyScorecardImport(context, batch.map(({ teamId, score, holes, result }) => ({ teamId, score, holes,
+        readings: result.holeReadings,
         strokes: !result.issue && score === result.score && [16,17,18].every(hole => holes[hole] === result.holes[hole]) ? result.strokes : undefined,
         played: !result.issue && score === result.score && [16,17,18].every(hole => holes[hole] === result.holes[hole]) ? result.played : undefined })), bulk ? entries.length - batch.length : 0, aliases);
       const savedIds = new Set(batch.map(entry => entry.id));

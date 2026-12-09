@@ -39,4 +39,9 @@ foreach(var type in new[]{"hole-stats","eagles","birdies","aces","pars","doubles
 }
 bad=statsProject.DeepClone().AsObject();bad["source"]!["teams"]![0]!["weeks"]![0]!["holes"]!.AsArray().Add(JsonNode.Parse("""{"hole":3,"delta":0}"""));Reject(bad);
 bad=statsProject.DeepClone().AsObject();bad["source"]!["teams"]![0]!["weeks"]![0]!["holes"]![0]!["strokes"]=12;Reject(bad);
-Console.WriteLine("Wrapped validation: 39 checks passed.");
+var partial=project.DeepClone().AsObject();partial["source"]!["teams"]![0]!["weeks"]![0]!["score"]="";
+partial["source"]!["teams"]![0]!["weeks"]![0]!["holes"]=JsonNode.Parse("""[{"hole":1,"par":null,"delta":null,"strokes":1}]""");
+var partialSaved=TourWrapped.Normalize(JsonNode.Parse(TourWrapped.Normalize(partial).ToJsonString()));
+Check(partialSaved["source"]!["teams"]![0]!["weeks"]![0]!["holes"]![0]!["delta"] is null);
+Check(partialSaved["source"]!["teams"]![0]!["weeks"]![0]!["holes"]![0]!["strokes"]!.GetValue<double>()==1);
+Console.WriteLine("Wrapped validation: 41 checks passed.");

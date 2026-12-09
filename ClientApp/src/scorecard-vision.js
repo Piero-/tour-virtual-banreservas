@@ -34,6 +34,8 @@ export function validateVisionCard(payload) {
     return { names, score: score === 0 ? "E" : score > 0 ? `+${score}` : String(score), holes,
       played: group.uncertain === false ? played : undefined,
       strokes: group.uncertain === false ? Object.fromEntries(group.strokes.flatMap((value,i)=>value===null?[]:[[i+1,value]])) : undefined,
+      holeReadings: group.strokes.map((value,i)=>({hole:i+1,played:value!==null,par:Number.isInteger(payload.par[i])?payload.par[i]:null,
+        strokes:value,delta:value===null?null:value-payload.par[i],source:"ocr",verified:group.uncertain===false})),
       issue: group.uncertain !== false ? "Revisa la lectura de esta tarjeta." :
         played.length < 3 ? "Revisa los \u00faltimos tres hoyos jugados." : "" };
   });

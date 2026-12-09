@@ -56,11 +56,12 @@ public static class TourWrapped
                     if (holes.Count > 18) throw new InvalidDataException("Hay demasiados hoyos en una ronda.");
                     foreach (var hole in holes) {
                         if (hole is not JsonObject) throw new InvalidDataException("Hay un hoyo no válido.");
-                        var number = Number(hole["hole"],1,18);var delta = Number(hole["delta"],-5,9);
-                        if (number != Math.Truncate(number) || delta != Math.Truncate(delta) || !holeIds.Add((int)number)) throw new InvalidDataException("Hay un hoyo duplicado o no válido.");
+                        var number = Number(hole["hole"],1,18);double? delta = hole["delta"] is null ? null : Number(hole["delta"],-5,9);
+                        double? par = hole["par"] is null ? null : Number(hole["par"],3,6);
+                        if (number != Math.Truncate(number) || delta is not null && delta != Math.Truncate(delta.Value) || par is not null && par != Math.Truncate(par.Value) || !holeIds.Add((int)number)) throw new InvalidDataException("Hay un hoyo duplicado o no válido.");
                         double? strokes = hole["strokes"] is null ? null : Number(hole["strokes"],1,12);
-                        if (strokes is not null && (strokes != Math.Truncate(strokes.Value) || strokes-delta < 3 || strokes-delta > 6)) throw new InvalidDataException("Los golpes no coinciden con el par.");
-                        cleanHoles.Add(new JsonObject{["hole"]=(int)number,["delta"]=(int)delta,["strokes"]=strokes});
+                        if (strokes is not null && (strokes != Math.Truncate(strokes.Value) || delta is not null && (strokes.Value-delta.Value < 3 || strokes.Value-delta.Value > 6) || delta is not null && par is not null && strokes.Value-par.Value!=delta.Value)) throw new InvalidDataException("Los golpes no coinciden con el par.");
+                        cleanHoles.Add(new JsonObject{["hole"]=(int)number,["delta"]=delta,["strokes"]=strokes,["par"]=par});
                     }
                 }
                 cleanResults.Add(new JsonObject { ["score"] = score, ["points"] = Number(result?["points"], 0, 10000), ["holes"]=cleanHoles,

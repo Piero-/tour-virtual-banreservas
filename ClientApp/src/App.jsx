@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import Roulette from "./Roulette";
 import ScorecardImport from "./ScorecardImport";
 import IntelligenceCenter from "./IntelligenceCenter";
+import HoleRegister from "./HoleRegister";
 import { rememberDetails } from "./remember-details";
 import { copySocialReportImage } from "./report-clipboard.js";
 
@@ -125,7 +126,7 @@ export default function App() {
       const { downloadSeasonPdf } = await import("./season-pdf");
       return downloadSeasonPdf(archive);
     };
-    script.src = "/legacy-app.js?v=20261209-wrapped-hole-stats";
+    script.src = "/legacy-app.js?v=20261209-complete-hole-register";
     script.async = false;
     document.body.appendChild(script);
   }, [ready, intelligencePage, wrappedPublicPage]);
@@ -423,6 +424,7 @@ export default function App() {
         </dialog>
       </main>
       {roulettePage && <Roulette />}
+      {!roulettePage && !wrappedCreatorPage && <HoleRegister/>}
 
       <div id="finalFeeModal" className="modal-backdrop" hidden>
         <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="finalFeeTitle">

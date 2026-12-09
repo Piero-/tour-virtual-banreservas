@@ -24,7 +24,7 @@ function editor() {
   });
   const options = source.indexOf("const HOLE_OPTIONS =");
   vm.runInContext(source.slice(options, source.indexOf("\n];", options) + 3), context);
-  for (const name of ["normalizeGolfScore", "updateTeamGolfScore", "openHoleScores"]) {
+  for (const name of ["normalizeGolfScore","golfScoreSortValue","normalizeOcrCards","normalizeRecordedHoleRows","recordedRowsFromOcr","normalizeHoleRecordMap","teamRecordedHoles","preserveRecordedHoles","recordManualTiebreakHoles", "updateTeamGolfScore", "openHoleScores"]) {
     const start = source.indexOf(`function ${name}(`);
     vm.runInContext(source.slice(start, source.indexOf("\n}", start) + 2), context);
   }

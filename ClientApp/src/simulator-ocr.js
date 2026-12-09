@@ -410,6 +410,7 @@ export function readScrambleAtlas(digits, names) {
     const holes = Object.fromEntries(Object.entries(last).filter(([, delta]) => delta >= -3 && delta <= 9));
     results.push({ names: players, score: relative === 0 ? "E" : relative > 0 ? `+${relative}` : String(relative), holes, played: played || undefined,
       strokes: played ? Object.fromEntries(played.map(([hole,delta])=>[hole,delta+pars[hole-1]])) : undefined,
+      holeReadings: played ? Array.from({length:18},(_,i)=>{const pair=played.find(([hole])=>hole===i+1);return {hole:i+1,played:!!pair,par:pars[i],strokes:pair?pair[1]+pars[i]:null,delta:pair?.[1]??null,source:"ocr",verified:true};}) : undefined,
       issue: Object.keys(holes).length !== 3 ? "Revisa los últimos tres hoyos jugados." : "" });
   }
   return results;

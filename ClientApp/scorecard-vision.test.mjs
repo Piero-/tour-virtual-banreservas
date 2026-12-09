@@ -14,6 +14,7 @@ test("vision calculates score and last played holes instead of actual holes 16/1
   assert.equal(result.issue, "");
   assert.deepEqual(result.played, strokes.flatMap((value,i)=>value===null?[]:[[i+1,value-par[i]]]));
   assert.deepEqual(result.strokes, Object.fromEntries(strokes.flatMap((value,i)=>value===null?[]:[[i+1,value]])));
+  assert.equal(result.holeReadings.length,18);assert.equal(result.holeReadings[0].played,false);assert.equal(result.holeReadings[0].delta,null);assert.equal(result.holeReadings[1].verified,true);
 });
 test("vision rejects incompatible totals and malformed or illegible strokes", () => {
   for (const change of [{gross:44},{out:22},{in:23},{relative:-6},{strokes:[...strokes.slice(0,17)]},

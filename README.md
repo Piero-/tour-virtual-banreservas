@@ -156,6 +156,17 @@ week currently being edited; if no week is complete it is not generated.
 
 Tests without paid API calls:
 
+Hole details are stored in the existing database-backed tour state at
+`categories[category].weeks[week].holeRecords[teamId]`. Each entry contains all
+18 actual hole numbers with nullable par, strokes and relative result, played
+status, OCR/manual origin, confirmation status and update time. Empty fields are
+unknown, never automatic pars. Confirmed legacy OCR histories migrate without
+inventing strokes or course par. Manual corrections survive total-score changes
+and take precedence over repeated OCR readings. Uncertain OCR readings remain
+available for review but do not feed Wrapped until confirmed. The manual register
+is available from the team's score dialog through `Registrar hoyos (1-18)`.
+It accepts incomplete rounds and does not replace the overall score automatically.
+
 ```text
 node --test ClientApp/scorecard-vision.test.mjs ClientApp/scorecard-ocr.test.mjs ClientApp/photo-import-events.test.mjs
 dotnet run --project server/tests/ScorecardVision.Tests

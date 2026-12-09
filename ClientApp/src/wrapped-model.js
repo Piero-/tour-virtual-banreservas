@@ -18,10 +18,13 @@ export const wrappedNumber = value => Number(value || 0).toLocaleString("es-DO",
 export function wrappedHoles(input) {
   const seen=new Set();
   return (Array.isArray(input)?input:[]).slice(0,18).flatMap(item=>{
-    if(!item||!Number.isInteger(item.hole)||item.hole<1||item.hole>18||seen.has(item.hole)||!Number.isInteger(item.delta)||item.delta< -5||item.delta>9)return [];
+    if(!item||!Number.isInteger(item.hole)||item.hole<1||item.hole>18||seen.has(item.hole))return [];
+    const delta=Number.isInteger(item.delta)&&item.delta>=-5&&item.delta<=9?item.delta:null;
+    const par=Number.isInteger(item.par)&&item.par>=3&&item.par<=6?item.par:null;
+    const strokes=Number.isInteger(item.strokes)&&item.strokes>=1&&item.strokes<=12&&(delta===null||item.strokes-delta>=3&&item.strokes-delta<=6)&&(par===null||delta===null||item.strokes-par===delta)?item.strokes:null;
+    if(delta===null&&strokes===null)return [];
     seen.add(item.hole);
-    const strokes=Number.isInteger(item.strokes)&&item.strokes>=1&&item.strokes<=12&&item.strokes-item.delta>=3&&item.strokes-item.delta<=6?item.strokes:null;
-    return [{hole:item.hole,delta:item.delta,strokes}];
+    return [{hole:item.hole,par,delta,strokes}];
   });
 }
 
@@ -53,10 +56,12 @@ export function wrappedStats(source) {
   const records=rounds.filter(round=>round.delta===best);
   const consistent=teams.filter(team=>team.deviation!==null).sort((a,b)=>a.deviation-b.deviation||b.played-a.played);
   const mostWins=teams.length?Math.max(...teams.map(team=>team.wins)):0;
-  const events=rounds.flatMap(round=>wrappedHoles(round.holes).map(hole=>({...hole,teamId:round.teamId,name:round.name,index:round.index})));
+  const events=teams.flatMap(team=>team.weeks.flatMap((week,index)=>wrappedHoles(week.holes).map(hole=>({...hole,teamId:team.id,name:team.name,index}))));
+  const recordedHoleRounds=new Set(events.map(h=>`${h.teamId}:${h.index}`)).size;
+  const holeRoundCount=teams.reduce((sum,team)=>sum+team.weeks.filter(week=>relativeScore(week.score)!==null||wrappedHoles(week.holes).length>0).length,0);
   const holeMetrics=Object.fromEntries(Object.keys(WRAPPED_HOLE_TYPES).map(type=>{
     const delta={eagles:-2,birdies:-1,pars:0,doubles:2,triples:3}[type];
-    const known=type==="aces"?events.filter(h=>h.strokes!==null):events;
+    const known=type==="aces"?events.filter(h=>h.strokes!==null):events.filter(h=>h.delta!==null);
     const matching=known.filter(h=>type==="aces"?h.strokes===1:h.delta===delta);
     const contributors=teams.map(team=>({id:team.id,name:team.name,count:matching.filter(h=>h.teamId===team.id).length})).filter(team=>team.count>0).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,"es"));
     return [type,{count:matching.length,knownHoles:known.length,coveredRounds:new Set(known.map(h=>`${h.teamId}:${h.index}`)).size,contributors}];
@@ -64,7 +69,7 @@ export function wrappedStats(source) {
   const moneyTeams=teams.map(team=>({...team,money:team.weeks.reduce((sum,w)=>sum+Math.round(w.money*100),0)/100})).sort((a,b)=>b.money-a.money||a.name.localeCompare(b.name,"es"));
   const moneyRanking=moneyTeams.map(team=>({...team,moneyRank:moneyTeams.findIndex(other=>other.money===team.money)+1}));
   return {teams,rounds:rounds.length,weeks:source.weeks.length,points:teams.reduce((sum,t)=>sum+t.points,0),
-    best,records,consistent,mostWins,winners:mostWins?teams.filter(t=>t.wins===mostWins):[],holeMetrics,moneyRanking,
+    best,records,consistent,mostWins,winners:mostWins?teams.filter(t=>t.wins===mostWins):[],holeMetrics,moneyRanking,recordedHoleCount:events.length,recordedHoleRounds,holeRoundCount,
     money:moneyTeams.reduce((sum,t)=>sum+Math.round(t.money*100),0)/100};
 }
 

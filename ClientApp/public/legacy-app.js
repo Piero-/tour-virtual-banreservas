@@ -118,6 +118,7 @@ function createCategoryState(overrides = {}) {
       placements: Array(MAX_TEAMS).fill(null),
       scores: {},
       holeScores: {},
+      holeRecords: {},
       scoreTiebreaks: {},
     })),
     ...overrides,
@@ -139,6 +140,7 @@ function normalizeCategoryState(saved = {}) {
       scores: normalizeScores(savedWeek.scores),
       holeScores: normalizeHoleScores(savedWeek.holeScores),
       ocrCards: normalizeOcrCards(savedWeek.ocrCards),
+      holeRecords: normalizeHoleRecordMap(savedWeek.holeRecords, savedWeek.ocrCards, savedWeek.scores),
       scoreTiebreaks: normalizeScoreTiebreaks(savedWeek.scoreTiebreaks),
     };
   });
@@ -1027,7 +1029,8 @@ function seasonAlreadyArchived(category, archives, categoryId) {
     || Object.values(category.finance?.instantCounts || {}).some(Boolean)
     || (category.finance?.receivables || []).length > 0
     || category.inscriptionPaidTeamIds.length > 0 || category.weeks.some(week =>
-    week.paidTeamIds.length || week.placements.some(Boolean) || Object.keys(week.scores || {}).length || Object.keys(week.holeScores || {}).length);
+    week.paidTeamIds.length || week.placements.some(Boolean) || Object.keys(week.scores || {}).length || Object.keys(week.holeScores || {}).length
+    || Object.values(week.holeRecords||{}).some(rows=>rows.some(row=>row.par!==null||row.strokes!==null||row.delta!==null)));
   return !hasActivity && JSON.stringify(category.teams) === JSON.stringify(latest.snapshot.teams);
 }
 
@@ -1475,6 +1478,15 @@ function openHoleScores(week, teamId, trigger) {
     modal.append(label, wheel);
     wheels.push({ hole, wheel, update, selectedIndex });
   }
+  const register = document.createElement("button");
+  register.type = "button";register.className = "button secondary hole-register-launch";
+  register.textContent = "Registrar hoyos (1–18)";
+  register.addEventListener("click",()=>{
+    const changed=scoreValues[scoreIndex()]!==normalizeGolfScore(week.scores?.[teamId])||wheels.some(({hole,selectedIndex})=>HOLE_OPTIONS[selectedIndex()].value!==(week.holeScores?.[teamId]?.[hole]??0));
+    if(changed&&!confirm("Hay cambios sin guardar en este diálogo. ¿Descartarlos y abrir el registro de hoyos?"))return;
+    modal.close();window.dispatchEvent(new CustomEvent("tour:hole-register",{detail:{week:week.week,teamId}}));
+  });
+  modal.append(register);
   const actions = document.createElement("div");
   actions.className = "modal-actions";
   const cancel = document.createElement("button");
@@ -1488,7 +1500,9 @@ function openHoleScores(week, teamId, trigger) {
     if (!requireAdmin()) { modal.close(); return; }
     const score = scoreValues[scoreIndex()];
     week.holeScores ||= {};
-    week.holeScores[teamId] = Object.fromEntries(wheels.map(({hole, selectedIndex}) => [hole, HOLE_OPTIONS[selectedIndex()].value]));
+    const nextHoles=Object.fromEntries(wheels.map(({hole, selectedIndex}) => [hole, HOLE_OPTIONS[selectedIndex()].value]));
+    recordManualTiebreakHoles(week,teamId,nextHoles);
+    week.holeScores[teamId] = nextHoles;
     updateTeamGolfScore(week, teamId, score);
     modal.close();
   });
@@ -1536,6 +1550,7 @@ function createTiebreakControl(week, teamId) {
 function updateTeamGolfScore(week, teamId, rawScore, options = {}) {
   if (!requireAdmin()) return;
   const score = normalizeGolfScore(rawScore);
+  preserveRecordedHoles(week,teamId);
   if (week.ocrCards) delete week.ocrCards[teamId];
   week.scores = week.scores || {};
   week.scoreTiebreaks = week.scoreTiebreaks || {};
@@ -1621,6 +1636,116 @@ function normalizeOcrCards(saved) {
     return [[id, { score, played: played.map(pair => [...pair]), ...(Object.keys(strokes).length ? {strokes} : {}) }]];
   }));
 }
+
+function normalizeRecordedHoleRows(saved, strict = false) {
+  const entries = new Map((Array.isArray(saved) ? saved : []).filter(row => row && Number.isInteger(row.hole) && row.hole >= 1 && row.hole <= 18).map(row => [row.hole,row]));
+  return Array.from({length:18},(_,index)=>{
+    const row=entries.get(index+1)||{};
+    const read=(key,min,max)=>{
+      const value=row[key];if(value===null||value===undefined||value==="")return null;
+      if(Number.isInteger(value)&&value>=min&&value<=max)return value;
+      if(strict)throw new Error(`Revisa ${key==="par"?"el par":key==="strokes"?"los golpes":"el resultado"} del hoyo ${index+1}.`);
+      return null;
+    };
+    let par=read("par",3,6),strokes=read("strokes",1,12),delta=read("delta",-5,9);
+    let played=row.played===false?false:row.played===true||strokes!==null||delta!==null?true:null;
+    if(played===false){strokes=null;delta=null;}
+    let conflict=false;
+    if(par!==null&&strokes!==null){if(delta!==null&&delta!==strokes-par)conflict=true;else delta=strokes-par;}
+    else if(par!==null&&delta!==null){const value=par+delta;if(value>=1&&value<=12)strokes=value;else conflict=true;}
+    else if(strokes!==null&&delta!==null){const value=strokes-delta;if(value>=3&&value<=6)par=value;else conflict=true;}
+    if(strict&&conflict)throw new Error(`Los valores del hoyo ${index+1} no coinciden. Revisa par, golpes y resultado.`);
+    return {hole:index+1,played,par,strokes,delta,source:row.source==="ocr"?"ocr":"manual",verified:row.verified===true&&!conflict,
+      updatedAt:typeof row.updatedAt==="string"&&row.updatedAt.length<=40?row.updatedAt:null};
+  });
+}
+
+function recordedRowsFromOcr(card) {
+  const played=new Map((card?.played||[]).map(pair=>[pair[0],pair[1]]));
+  return normalizeRecordedHoleRows(Array.from({length:18},(_,i)=>({hole:i+1,played:played.has(i+1),delta:played.get(i+1)??null,
+    strokes:card?.strokes?.[i+1]??null,source:"ocr",verified:true})));
+}
+
+function normalizeHoleRecordMap(saved, cards, scores) {
+  const normalized=normalizeOcrCards(cards),result={};
+  for(const id of new Set([...Object.keys(saved||{}),...Object.keys(normalized)])){
+    if(Array.isArray(saved?.[id]))result[id]=normalizeRecordedHoleRows(saved[id]);
+    else if(normalized[id]&&normalized[id].score===normalizeGolfScore(scores?.[id]))result[id]=recordedRowsFromOcr(normalized[id]);
+  }
+  return result;
+}
+
+function teamRecordedHoles(week, teamId) {
+  return normalizeHoleRecordMap(week?.holeRecords,week?.ocrCards,week?.scores)[teamId]||normalizeRecordedHoleRows([]);
+}
+
+function preserveRecordedHoles(week, teamId) {
+  if(!Object.hasOwn(week.holeRecords||{},teamId)&&week.ocrCards?.[teamId]){
+    (week.holeRecords||={})[teamId]=teamRecordedHoles(week,teamId);
+  }
+}
+
+function importedRecordedHoles(week, entry) {
+  const card=normalizeOcrCards({a:{score:normalizeGolfScore(entry.score),played:entry.played,strokes:entry.strokes}}).a;
+  if(!Array.isArray(entry.readings)&&!card)return null;
+  const rows=Array.isArray(entry.readings)?normalizeRecordedHoleRows(entry.readings):recordedRowsFromOcr(card);
+  const played=rows.filter(row=>row.played===true).slice(-3),now=new Date().toISOString();
+  played.forEach((row,i)=>{
+    const value=entry.holes?.[19-played.length+i];
+    if(Number.isInteger(value)&&value!==row.delta){row.delta=value;row.strokes=row.par===null?null:row.par+value;row.source="manual";row.verified=true;row.updatedAt=now;}
+  });
+  const previous=teamRecordedHoles(week,entry.teamId);
+  return normalizeRecordedHoleRows(rows.map((row,i)=>{
+    const old=previous[i];
+    if(old.source!=="manual"||!old.verified||![old.par,old.strokes,old.delta].some(value=>value!==null))return {...row,updatedAt:now};
+    if(!row.verified)return old;
+    const merged={...row,...old,par:old.par??row.par,strokes:old.strokes??row.strokes,delta:old.delta??row.delta,played:old.played??row.played};
+    if(old.delta!==null&&old.par===null&&old.strokes===null&&merged.par!==null)merged.strokes=merged.par+old.delta;
+    if(old.strokes!==null&&old.par===null&&old.delta===null&&merged.par!==null)merged.delta=old.strokes-merged.par;
+    if(old.par!==null&&old.strokes===null&&old.delta===null&&merged.strokes!==null)merged.delta=merged.strokes-old.par;
+    return merged;
+  }));
+}
+
+function recordManualTiebreakHoles(week, teamId, values) {
+  const rows=teamRecordedHoles(week,teamId),played=rows.filter(row=>row.played===true);
+  if(!rows.every(row=>row.played!==null)||played.length<3)return;
+  let changed=false;
+  played.slice(-3).forEach((row,i)=>{
+    const slot=16+i,value=values[slot];
+    if(value===(week.holeScores?.[teamId]?.[slot]??0))return;
+    row.delta=value;row.strokes=row.par===null?null:row.par+value;row.source="manual";row.verified=true;row.updatedAt=new Date().toISOString();changed=true;
+  });
+  if(changed)(week.holeRecords||={})[teamId]=normalizeRecordedHoleRows(rows);
+}
+
+function syncRecordedTiebreakHoles(week, teamId, rows) {
+  const played=rows.filter(row=>row.played===true),last=rows.every(row=>row.played!==null)?played.slice(-3):rows.slice(15);
+  if(last.length===3&&last.every(row=>row.played&&row.verified&&HOLE_OPTIONS.some(option=>option.value===row.delta)))
+    (week.holeScores||={})[teamId]=Object.fromEntries(last.map((row,i)=>[16+i,row.delta]));
+}
+
+window.getHoleRegisterContext = ({week:weekNumber,teamId}) => {
+  if(!requireAdmin()||!getActiveTeams().some(team=>team.id===teamId))return null;
+  const week=getWeek(weekNumber);if(!week)return null;
+  return {category:appState.activeCategory,season:scorecardSeason(),week:weekNumber,teamId,teamName:getTeam(teamId)?.name||"Equipo",
+    score:normalizeGolfScore(week.scores?.[teamId]),rows:teamRecordedHoles(week,teamId)};
+};
+
+window.saveHoleRegister = async (context, rawRows) => {
+  if(!requireAdmin())throw new Error("Inicia sesión como administrador.");
+  if(context.category!==appState.activeCategory||context.season!==scorecardSeason()||!getActiveTeams().some(team=>team.id===context.teamId))throw new Error("Cambió el tour. Vuelve a abrir el registro.");
+  const week=getWeek(context.week);if(!week)throw new Error("No se encontró la semana.");
+  const rows=normalizeRecordedHoleRows(rawRows,true);
+  (week.holeRecords||={})[context.teamId]=rows;
+  const card=normalizeOcrCards(week.ocrCards)[context.teamId];
+  if(card&&card.played.some(([hole,delta])=>!rows[hole-1].verified||rows[hole-1].delta!==delta))delete week.ocrCards[context.teamId];
+  syncRecordedTiebreakHoles(week,context.teamId,rows);
+  pruneScoreTiebreaks(week);syncPlacementsFromScores(week);renderPool();renderPlacements();renderStandings();renderReport();
+  if(await saveState(true)===false)throw new Error("Los hoyos quedaron en este dispositivo, pero el servidor no confirmó el guardado. Reintenta.");
+  showToast("Registro de hoyos guardado");
+  return rows;
+};
 
 function ocrCountbackGroup(week, teamId) {
   const score = normalizeGolfScore(week.scores?.[teamId]);
@@ -2416,9 +2541,8 @@ window.getSocialReportData = (mode = "week") => {
 window.notifyReportCopy = (message, error = false) => showToast(message, error ? "error" : undefined);
 
 function wrappedRecordedHoles(week, teamId) {
-  const card = normalizeOcrCards(week?.ocrCards)[teamId];
-  if (!card || card.score !== normalizeGolfScore(week.scores?.[teamId])) return [];
-  return card.played.map(([hole,delta])=>({hole,delta,strokes:card.strokes?.[hole]??null}));
+  return teamRecordedHoles(week,teamId).filter(row=>row.verified&&row.played!==false&&(row.delta!==null||row.strokes!==null))
+    .map(({hole,par,delta,strokes})=>({hole,par,delta,strokes}));
 }
 
 window.getWrappedSources = () => {
@@ -2778,11 +2902,14 @@ window.applyScorecardImport = (context, entries, ignored = 0, aliases = []) => {
   });
   const week = getWeek();
   for (const result of results) {
+    const entry=entries.find(item=>item.teamId===result.teamId),recorded=importedRecordedHoles(week,entry);
+    if(recorded)(week.holeRecords||={})[result.teamId]=recorded;
     (week.scores ||= {})[result.teamId] = result.score;
     (week.holeScores ||= {})[result.teamId] = result.holes;
     week.ocrCards ||= {};
-    if (result.card) week.ocrCards[result.teamId] = result.card;
+    if (result.card&&(!recorded||result.card.played.every(([hole,delta])=>recorded[hole-1].verified&&recorded[hole-1].delta===delta))) week.ocrCards[result.teamId] = result.card;
     else delete week.ocrCards[result.teamId];
+    if(recorded)syncRecordedTiebreakHoles(week,result.teamId,recorded);
     if (week.scoreTiebreaks) delete week.scoreTiebreaks[result.teamId];
   }
   pruneScoreTiebreaks(week);
@@ -2812,6 +2939,7 @@ els.clearWeekButton.addEventListener("click", () => {
   getWeek().scores = {};
   getWeek().holeScores = {};
   getWeek().ocrCards = {};
+  getWeek().holeRecords = {};
   getWeek().scoreTiebreaks = {};
   renderPool();
   renderPlacements();

@@ -3283,6 +3283,29 @@ body {
   color-scheme: dark;
 }
 .hole-score-modal::backdrop { background: #0009; }
+.hole-register-launch { width: 100%; margin-top: 16px; font-size: 12px; }
+.hole-register-modal { width: min(620px, calc(100vw - 24px)); max-height: calc(100dvh - 28px); padding: 18px; overflow-x: hidden; }
+.hole-register-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.hole-register-header span { font-size: 10px; font-weight: 700; color: #b7c5bb; }
+.hole-register-header h2 { margin: 6px 0 0; }
+.hole-register-icon { border: 0; background: transparent; color: #f3ebd4; width: 32px; height: 32px; display: grid; place-items: center; padding: 0; flex-shrink: 0; }
+.hole-register-summary { display: flex; flex-direction: column; gap: 5px; padding: 14px 0; font-size: 11px; color: #b7c5bb; border-bottom: 1px solid #385246; }
+.hole-register-summary b { color: #f3ebd4; }
+.hole-register-summary .hole-register-confirm { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 11px; padding: 6px 9px; }
+.hole-register-fields { border: 0; padding: 0; margin: 12px 0 0; min-width: 0; }
+.hole-register-columns, .hole-register-row { display: grid; grid-template-columns: 38px repeat(3, minmax(0, 1fr)) 24px; align-items: center; gap: 10px; }
+.hole-register-columns { padding-bottom: 8px; font-size: 10px; color: #b7c5bb; text-align: center; }
+.hole-register-row { padding: 8px 0; border-top: 1px solid #2b4236; }
+.hole-register-row>div { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.hole-register-row small { font-size: 8px; color: #a5b9ab; }
+.hole-register-row input[type=number] { width: 100%; min-width: 0; min-height: 36px; border: 1px solid #405d4c; border-radius: 4px; padding: 7px 4px; background: #14271d; color: #f3ebd4; text-align: center; font-size: 14px; appearance: textfield; -moz-appearance: textfield; }
+.hole-register-row input[type=number]::-webkit-inner-spin-button, .hole-register-row input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.hole-register-row input[type=checkbox] { accent-color: #d3ac54; width: 17px; height: 17px; margin: auto; }
+.hole-register-row.is-pending { border-left: 2px solid #d3ac54; padding-left: 6px; }
+.hole-register-error { color: #ffb29d; font-size: 12px; line-height: 1.5; }
+.hole-register-actions { display: flex; gap: 8px; justify-content: flex-end; position: sticky; bottom: -18px; padding: 12px 0; background: #10231b; border-top: 1px solid #385246; margin-top: 10px; }
+.hole-register-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 12px; }
+@media (max-width: 480px) { .hole-register-modal { padding: 14px; } .hole-register-columns, .hole-register-row { grid-template-columns: 28px repeat(3, minmax(0, 1fr)) 22px; gap: 6px; } .hole-register-actions { bottom: -14px; } }
 .hole-score-modal h2 { font-size: 20px; margin: 0 0 16px; overflow-wrap: anywhere; }
 .hole-score-modal h3 { font-size: 12px; margin: 14px 0 6px; color: #b7c5bb; }
 .hole-score-wheel {
