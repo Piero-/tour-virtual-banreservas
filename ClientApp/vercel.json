@@ -3,6 +3,10 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/tour-a/wrapped", "destination": "/" },
+    { "source": "/tour-a/wrapped/:path*", "destination": "/" },
+    { "source": "/tour-c/wrapped", "destination": "/" },
+    { "source": "/tour-c/wrapped/:path*", "destination": "/" },
     {
       "source": "/api/(.*)",
       "destination": "https://tour-virtual-banreservas-api.onrender.com/api/$1"
