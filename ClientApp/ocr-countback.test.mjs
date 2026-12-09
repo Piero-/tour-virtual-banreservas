@@ -28,6 +28,12 @@ test('Countback can reach the first played hole and leaves exact full ties unres
  w.ocrCards.b.played=played.map(p=>[...p]);
  assert.equal(context.compareLastHoles(w,'a','b'),0);assert.equal(context.extendedCountbackTag(w,'a'),null);
 });
+test('Actual OCR strokes survive normalization without inferring aces from score deltas',()=>{
+ const card={score:'-2',played:[[1,-2],[2,0],[3,0]],strokes:{1:1,2:4,3:4}};
+ const normalized=context.normalizeOcrCards({a:card});assert.equal(normalized.a.strokes[1],1);
+ const old=context.normalizeOcrCards({a:{score:card.score,played:card.played}});assert.equal(old.a.strokes,undefined);
+ const bad=context.normalizeOcrCards({a:{...card,strokes:{1:12,2:1}}});assert.equal(bad.a.strokes,undefined);
+});
 test('Missing, ambiguous, edited or differently played OCR cards never supply extra countback',()=>{
  for(const alter of [w=>delete w.ocrCards.b,w=>w.ocrCards.b.score='-7',
    w=>w.ocrCards.b.played[0][0]=1,w=>w.ocrCards.b.played[0][1]=4,

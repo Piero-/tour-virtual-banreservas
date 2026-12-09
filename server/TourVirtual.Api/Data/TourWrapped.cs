@@ -7,7 +7,7 @@ namespace TourVirtual.Api.Data;
 
 public static class TourWrapped
 {
-    private static readonly HashSet<string> Types = ["cover", "numbers", "quiz", "ranking", "race", "reveal", "cards", "awards", "text", "story-impact", "story-photo", "story-sequence", "finale"];
+    private static readonly HashSet<string> Types = ["cover", "numbers", "quiz", "ranking", "race", "reveal", "cards", "awards", "text", "story-impact", "story-photo", "story-sequence", "eagles", "birdies", "aces", "pars", "doubles", "triples", "money", "finale"];
     private static readonly HashSet<string> Tones = ["forest", "gold", "cream", "clay"];
 
     private static string Text(JsonNode? node, int max, string fallback = "")
@@ -50,7 +50,20 @@ public static class TourWrapped
                 var score = Text(result?["score"], 4);
                 if (score.Length > 0 && score != "E" && (!int.TryParse(score, out var parsed) || parsed < -99 || parsed > 99))
                     throw new InvalidDataException("Hay un score no v\u00e1lido.");
-                cleanResults.Add(new JsonObject { ["score"] = score, ["points"] = Number(result?["points"], 0, 10000),
+                var cleanHoles = new JsonArray();var holeIds = new HashSet<int>();
+                if (result?["holes"] is not null and not JsonArray) throw new InvalidDataException("Los hoyos no son válidos.");
+                if (result?["holes"] is JsonArray holes) {
+                    if (holes.Count > 18) throw new InvalidDataException("Hay demasiados hoyos en una ronda.");
+                    foreach (var hole in holes) {
+                        if (hole is not JsonObject) throw new InvalidDataException("Hay un hoyo no válido.");
+                        var number = Number(hole["hole"],1,18);var delta = Number(hole["delta"],-5,9);
+                        if (number != Math.Truncate(number) || delta != Math.Truncate(delta) || !holeIds.Add((int)number)) throw new InvalidDataException("Hay un hoyo duplicado o no válido.");
+                        double? strokes = hole["strokes"] is null ? null : Number(hole["strokes"],1,12);
+                        if (strokes is not null && (strokes != Math.Truncate(strokes.Value) || strokes-delta < 3 || strokes-delta > 6)) throw new InvalidDataException("Los golpes no coinciden con el par.");
+                        cleanHoles.Add(new JsonObject{["hole"]=(int)number,["delta"]=(int)delta,["strokes"]=strokes});
+                    }
+                }
+                cleanResults.Add(new JsonObject { ["score"] = score, ["points"] = Number(result?["points"], 0, 10000), ["holes"]=cleanHoles,
                     ["place"] = result?["place"] is null ? null : JsonValue.Create(Number(result["place"], 1, 20)), ["money"] = Number(result?["money"], 0, 1e10) });
             }
             cleanTeams.Add(new JsonObject { ["id"] = id, ["name"] = Text(team?["name"], 160), ["weeks"] = cleanResults });

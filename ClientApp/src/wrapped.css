@@ -100,6 +100,24 @@
 .wrapped-numbers strong{display:block;font-size:calc(90px * var(--wrapped-data-scale,1));line-height:1;font-weight:900;color:var(--slide-accent)}
 .wrapped-numbers>div:first-child strong{font-size:calc(140px * var(--wrapped-data-scale,1))}
 .wrapped-numbers span{font-size:14px;display:block;margin-top:6px}
+.wrapped-hole-stat{display:flex;flex-direction:column;gap:13px}
+.wrapped-hole-total{font-size:calc(180px * var(--wrapped-data-scale,1));line-height:.9;font-weight:900;color:var(--slide-accent)}
+.wrapped-hole-unit,.wrapped-money-label{font-size:12px;line-height:1.4;font-weight:800}
+.wrapped-hole-contributors{padding:0;margin:14px 0 0;list-style:none}
+.wrapped-hole-contributors li{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--slide-line);font-size:calc(18px * var(--wrapped-body-scale,1))}
+.wrapped-hole-contributors span{overflow-wrap:anywhere;font-weight:700}
+.wrapped-hole-contributors b{flex-shrink:0}
+.wrapped-stat-coverage{font-size:11px;line-height:1.5;margin-top:7px}
+.wrapped-money{display:flex;flex-direction:column;gap:14px}
+.wrapped-money-total{font-size:calc(100px * var(--wrapped-data-scale,1));font-weight:900;line-height:1;color:var(--slide-accent);overflow-wrap:anywhere}
+.wrapped-money-total.is-long{font-size:calc(72px * var(--wrapped-data-scale,1))}
+.wrapped-money-podium{list-style:none;margin:14px 0 0;padding:0}
+.wrapped-money-podium li{display:grid;grid-template-columns:42px minmax(0,1fr) 130px;gap:16px;align-items:center;border-top:1px solid var(--slide-line);padding:18px 0}
+.wrapped-money-podium li>span{font-size:calc(28px * var(--wrapped-data-scale,1));font-weight:900;opacity:.6}
+.wrapped-money-podium li>strong{font-size:calc(25px * var(--wrapped-body-scale,1));line-height:1.15;overflow-wrap:anywhere;text-transform:uppercase}
+.wrapped-money-podium li>b{font-size:calc(22px * var(--wrapped-body-scale,1));overflow-wrap:anywhere;text-align:right}
+.wrapped-money-podium li.place-0{padding:26px 0}
+.wrapped-money-podium li.place-0>strong{font-size:calc(34px * var(--wrapped-body-scale,1))}
 .wrapped-choices{display:flex;flex-direction:column;gap:10px}
 .wrapped-choice{min-height:60px;display:flex;gap:14px;align-items:center;padding:13px 18px;border:1px solid var(--slide-line);border-radius:5px;background:transparent;color:inherit;text-align:left;font-size:calc(17px * var(--wrapped-body-scale,1))}
 .wrapped-choice>span{font-size:12px;opacity:.7;width:20px;flex-shrink:0}
@@ -216,6 +234,14 @@
 .is-preview .wrapped-player-nav{bottom:12px}
 .is-preview .wrapped-toast{position:absolute;bottom:62px;max-width:90%;font-size:11px}
 @container (max-width:600px){
+  .wrapped-hole-total{font-size:calc(135px * var(--wrapped-data-scale,1))}
+  .wrapped-money-total{font-size:calc(62px * var(--wrapped-data-scale,1))}
+  .wrapped-money-total.is-long{font-size:calc(43px * var(--wrapped-data-scale,1))}
+  .wrapped-money-podium li{grid-template-columns:25px minmax(0,1fr) 86px;gap:10px;padding:16px 0}
+  .wrapped-money-podium li>span{font-size:calc(22px * var(--wrapped-data-scale,1))}
+  .wrapped-money-podium li>strong{font-size:calc(20px * var(--wrapped-body-scale,1))}
+  .wrapped-money-podium li>b{font-size:calc(17px * var(--wrapped-body-scale,1))}
+  .wrapped-money-podium li.place-0>strong{font-size:calc(27px * var(--wrapped-body-scale,1))}
   .type-story-impact .wrapped-title{font-size:calc(54px * var(--wrapped-title-scale,1))}
   .type-story-impact .wrapped-title.is-long{font-size:calc(38px * var(--wrapped-title-scale,1))}
   .wrapped-impact-signature b{font-size:calc(80px * var(--wrapped-data-scale,1))}
@@ -256,6 +282,13 @@
   .wrapped-story-photo{max-height:260px}
 }
 @container (max-height:740px){
+  .wrapped-hole-total{font-size:calc(105px * var(--wrapped-data-scale,1))}
+  .wrapped-hole-contributors li{padding:9px 0;font-size:calc(16px * var(--wrapped-body-scale,1))}
+  .wrapped-money-total{font-size:calc(54px * var(--wrapped-data-scale,1))}
+  .wrapped-money-total.is-long{font-size:calc(38px * var(--wrapped-data-scale,1))}
+  .wrapped-money-podium li{padding:13px 0}
+  .wrapped-money-podium li.place-0{padding:18px 0}
+  .wrapped-money-podium li.place-0>strong{font-size:calc(23px * var(--wrapped-body-scale,1))}
   .type-story-impact .wrapped-title{font-size:calc(46px * var(--wrapped-title-scale,1))}
   .type-story-impact .wrapped-title.is-long{font-size:calc(32px * var(--wrapped-title-scale,1))}
   .wrapped-impact-signature b{font-size:calc(60px * var(--wrapped-data-scale,1))}

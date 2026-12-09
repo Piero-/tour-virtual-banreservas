@@ -125,7 +125,7 @@ export default function App() {
       const { downloadSeasonPdf } = await import("./season-pdf");
       return downloadSeasonPdf(archive);
     };
-    script.src = "/legacy-app.js?v=20261209-wrapped";
+    script.src = "/legacy-app.js?v=20261209-wrapped-hole-stats";
     script.async = false;
     document.body.appendChild(script);
   }, [ready, intelligencePage, wrappedPublicPage]);

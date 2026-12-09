@@ -84,6 +84,7 @@ function setup(ok = true) {
     getActiveTeams: () => [team], normalizeTeamMembers: (members) => members,
     teamTotal: () => 500, teamMoneyTotal: () => 9500, teamScoreForWeek: () => 500,
     teamGolfScoreForWeek: () => "-8", teamPlaceForWeek: () => 0, teamMoneyForWeek: () => 9500,
+    wrappedRecordedHoles: () => [],
     createCategoryState: (overrides) => ({ weeks: [], inscriptionPaidTeamIds: [], finalDonation: 0, startDate: "", ...overrides }),
     API_STATE_URL: "/api/state", adminToken: "test", fetch: async () => ({ ok }),
     els: { reportExport: { hidden: false } }, render() {}, showToast() {},

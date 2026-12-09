@@ -409,6 +409,7 @@ export function readScrambleAtlas(digits, names) {
     const relative = gross - playedPar;
     const holes = Object.fromEntries(Object.entries(last).filter(([, delta]) => delta >= -3 && delta <= 9));
     results.push({ names: players, score: relative === 0 ? "E" : relative > 0 ? `+${relative}` : String(relative), holes, played: played || undefined,
+      strokes: played ? Object.fromEntries(played.map(([hole,delta])=>[hole,delta+pars[hole-1]])) : undefined,
       issue: Object.keys(holes).length !== 3 ? "Revisa los últimos tres hoyos jugados." : "" });
   }
   return results;

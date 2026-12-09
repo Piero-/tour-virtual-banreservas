@@ -6,7 +6,7 @@ function Count({ value, active }) {
   const [shown,setShown]=useState(value);
   useEffect(()=>{
     if(!active||matchMedia("(prefers-reduced-motion: reduce)").matches){setShown(value);return;}
-    let frame,start;const tick=time=>{start??=time;const p=Math.min(1,(time-start)/850);setShown(Math.round(value*(1-(1-p)**3)));if(p<1)frame=requestAnimationFrame(tick);};
+    let frame,start;const tick=time=>{start??=time;const p=Math.min(1,(time-start)/850);setShown(p===1?value:Math.round(value*(1-(1-p)**3)));if(p<1)frame=requestAnimationFrame(tick);};
     frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame);
   },[value,active]);
   return wrappedNumber(shown);
@@ -53,6 +53,14 @@ function AwardNames({ teams, empty }) {
 
 function SlideBody({ slide, source, stats, active, answers, answer, revealed, reveal, teamId }) {
   switch(slide.type){
+    case "eagles": case "birdies": case "aces": case "pars": case "doubles": case "triples": {
+      const metric=stats.holeMetrics[slide.type];
+      return <div className="wrapped-hole-stat"><strong className="wrapped-hole-total">{metric.knownHoles?<Count value={metric.count} active={active}/>:"—"}</strong><span className="wrapped-hole-unit">{({eagles:"EAGLES",birdies:"BIRDIES",aces:"HOYOS EN UNO",pars:"PARES",doubles:"DOBLES BOGEYS",triples:"TRIPLES BOGEYS"})[slide.type]}</span>
+        {metric.contributors.length>0&&<ol className="wrapped-hole-contributors">{metric.contributors.slice(0,3).map(team=><li key={team.id}><span>{team.name}</span><b>{team.count}</b></li>)}</ol>}
+        <small className="wrapped-stat-coverage">{metric.knownHoles?`${metric.knownHoles} hoyos registrados · ${metric.coveredRounds} de ${stats.rounds} rondas`:slide.type==="aces"?"Sin golpes individuales registrados.":"Sin tarjetas de hoyos registradas."}</small>
+      </div>;
+    }
+    case "money": return <div className="wrapped-money"><span className="wrapped-money-label">GRAN TOTAL · DOP</span><strong className={`wrapped-money-total${wrappedNumber(stats.money).length>8?" is-long":""}`}>$<Count value={stats.money} active={active}/></strong>{stats.money>0?<ol className="wrapped-money-podium">{stats.moneyRanking.filter(team=>team.money>0).slice(0,3).map((team,i)=><li key={team.id} className={`place-${i}`}><span>{String(team.moneyRank).padStart(2,"0")}</span><strong>{team.name}</strong><b>${wrappedNumber(team.money)}</b></li>)}</ol>:<p className="wrapped-empty">Aún no hay premios registrados.</p>}</div>;
     case "cover": return <div className="wrapped-cover-word" aria-label="Wrapped">WRAP<br/>PED<span>20</span></div>;
     case "numbers": return <div className="wrapped-numbers"><div><strong><Count value={stats.rounds} active={active}/></strong><span>resultados registrados</span></div><div><strong><Count value={stats.teams.length} active={active}/></strong><span>equipos</span></div><div><strong><Count value={stats.weeks} active={active}/></strong><span>semanas</span></div></div>;
     case "quiz": {

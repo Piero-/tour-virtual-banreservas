@@ -1010,6 +1010,7 @@ function buildSeasonArchive(name) {
         points: teamScoreForWeek(team.id, week), score: teamGolfScoreForWeek(team.id, week),
         place: teamPlaceForWeek(team.id, week) === null ? null : teamPlaceForWeek(team.id, week) + 1,
         money: teamMoneyForWeek(team.id, week), paid: week.paidTeamIds.includes(team.id),
+        holes: wrappedRecordedHoles(week, team.id),
       })),
     })).sort((a, b) => b.points - a.points || a.name.localeCompare(b.name)),
   };
@@ -1611,9 +1612,13 @@ function normalizeOcrCards(saved) {
     if (!score || !Array.isArray(played) || played.length < 3 || played.length > 18 ||
       played.some((pair, i) => !Array.isArray(pair) || pair.length !== 2 ||
         !Number.isInteger(pair[0]) || pair[0] < 1 || pair[0] > 18 || i > 0 && pair[0] <= played[i - 1][0] ||
-        !Number.isInteger(pair[1]) || pair[1] < -3 || pair[1] > 9) ||
+        !Number.isInteger(pair[1]) || pair[1] < -5 || pair[1] > 9) ||
       played.reduce((sum, pair) => sum + pair[1], 0) !== golfScoreSortValue(score)) return [];
-    return [[id, { score, played: played.map(pair => [...pair]) }]];
+    const strokes = Object.fromEntries(played.flatMap(([hole,delta]) => {
+      const value = card.strokes?.[hole];
+      return Number.isInteger(value) && value >= 1 && value <= 12 && value-delta >= 3 && value-delta <= 6 ? [[hole,value]] : [];
+    }));
+    return [[id, { score, played: played.map(pair => [...pair]), ...(Object.keys(strokes).length ? {strokes} : {}) }]];
   }));
 }
 
@@ -2410,6 +2415,12 @@ window.getSocialReportData = (mode = "week") => {
 
 window.notifyReportCopy = (message, error = false) => showToast(message, error ? "error" : undefined);
 
+function wrappedRecordedHoles(week, teamId) {
+  const card = normalizeOcrCards(week?.ocrCards)[teamId];
+  if (!card || card.score !== normalizeGolfScore(week.scores?.[teamId])) return [];
+  return card.played.map(([hole,delta])=>({hole,delta,strokes:card.strokes?.[hole]??null}));
+}
+
 window.getWrappedSources = () => {
   if (!requireAdmin()) return [];
   const cutoff = overallCutoffWeek();
@@ -2420,8 +2431,9 @@ window.getWrappedSources = () => {
   const summaries = [current, ...appState.archives.filter(archive => (archive.categoryId || "A") === appState.activeCategory)];
   return summaries.map(source => ({ id: source.id, name: source.name, category: source.category,
     weeks: (source.weeks || []).map(week => week.name),
-    results: (source.results || []).map(team => ({ id: team.id, name: team.name, weeks: team.weeks.map(week => ({
+    results: (source.results || []).map(team => ({ id: team.id, name: team.name, weeks: team.weeks.map((week,index) => ({
       score: week.score || "", points: week.points || 0, place: week.place ?? null, money: week.money || 0,
+      holes: week.holes || wrappedRecordedHoles(source.snapshot?.weeks?.[index],team.id),
     })) })),
   }));
 };
@@ -2761,7 +2773,7 @@ window.applyScorecardImport = (context, entries, ignored = 0, aliases = []) => {
       throw new Error("Revisa que cada tarjeta tenga un equipo único, un score y tres hoyos válidos.");
     }
     ids.add(entry.teamId);
-    const card = normalizeOcrCards({ [entry.teamId]: { score, played: entry.played } })[entry.teamId];
+    const card = normalizeOcrCards({ [entry.teamId]: { score, played: entry.played, strokes: entry.strokes } })[entry.teamId];
     return { teamId: entry.teamId, score, holes: { 16: holes[0], 17: holes[1], 18: holes[2] }, card };
   });
   const week = getWeek();

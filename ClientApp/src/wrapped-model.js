@@ -2,6 +2,8 @@ export const WRAPPED_TYPES = { cover:"Portada", numbers:"El tour en cifras", qui
 export const WRAPPED_STORY_TYPES = {text:"Clásica","story-impact":"Impacto tipográfico","story-photo":"Foto inmersiva","story-sequence":"Historia en tres tiempos"};
 Object.entries(WRAPPED_STORY_TYPES).filter(([type])=>type!=="text").forEach(([type,label])=>{WRAPPED_TYPES[type]=`Historia · ${label}`;});
 export const wrappedStoryLines = text => String(text||"").split(/\n+/).map(line=>line.trim()).filter(Boolean);
+export const WRAPPED_HOLE_TYPES = {eagles:"Eagles",birdies:"Birdies",aces:"Hoyos en uno",pars:"Pares",doubles:"Dobles bogeys",triples:"Triples bogeys"};
+Object.assign(WRAPPED_TYPES,WRAPPED_HOLE_TYPES,{money:"Dinero repartido"});
 export const WRAPPED_TONES = { forest:"Verde", gold:"Dorado", cream:"Marfil", clay:"Terracota" };
 export const WRAPPED_FONT_ROLES = { title:"Título", body:"Texto", kicker:"Antetítulo", data:"Cifras y nombres" };
 export function wrappedTypography(slide) {
@@ -13,13 +15,22 @@ export function wrappedTypography(slide) {
 export const relativeScore = value => value === "E" ? 0 : /^[+-]?\d{1,2}$/.test(String(value)) ? Number(value) : null;
 export const scoreLabel = value => value === null ? "\u2014" : value === 0 ? "E" : value > 0 ? `+${value}` : String(value);
 export const wrappedNumber = value => Number(value || 0).toLocaleString("es-DO", { maximumFractionDigits:2 });
+export function wrappedHoles(input) {
+  const seen=new Set();
+  return (Array.isArray(input)?input:[]).slice(0,18).flatMap(item=>{
+    if(!item||!Number.isInteger(item.hole)||item.hole<1||item.hole>18||seen.has(item.hole)||!Number.isInteger(item.delta)||item.delta< -5||item.delta>9)return [];
+    seen.add(item.hole);
+    const strokes=Number.isInteger(item.strokes)&&item.strokes>=1&&item.strokes<=12&&item.strokes-item.delta>=3&&item.strokes-item.delta<=6?item.strokes:null;
+    return [{hole:item.hole,delta:item.delta,strokes}];
+  });
+}
 
 export function sanitizeWrappedSource(source) {
   return { name:String(source?.name || "Tour actual"), category:String(source?.category || "A, B y C"),
     weeks:(source?.weeks || []).slice(0,11).map(week=>String(typeof week === "string" ? week : week.name)),
     teams:(source?.results || source?.teams || []).slice(0,20).map(team=>({ id:String(team.id), name:String(team.name),
       weeks:(team.weeks || []).slice(0,(source?.weeks || []).length).map(week=>({ score:relativeScore(week.score) === null ? "" : scoreLabel(relativeScore(week.score)),
-        points:Number(week.points)||0, money:Number(week.money)||0, place:Number(week.place)>0?Number(week.place):null })) })) };
+        points:Number(week.points)||0, money:Number(week.money)||0, place:Number(week.place)>0?Number(week.place):null,holes:wrappedHoles(week.holes) })) })) };
 }
 
 export function wrappedRankings(source, through = source.weeks.length) {
@@ -42,9 +53,19 @@ export function wrappedStats(source) {
   const records=rounds.filter(round=>round.delta===best);
   const consistent=teams.filter(team=>team.deviation!==null).sort((a,b)=>a.deviation-b.deviation||b.played-a.played);
   const mostWins=teams.length?Math.max(...teams.map(team=>team.wins)):0;
+  const events=rounds.flatMap(round=>wrappedHoles(round.holes).map(hole=>({...hole,teamId:round.teamId,name:round.name,index:round.index})));
+  const holeMetrics=Object.fromEntries(Object.keys(WRAPPED_HOLE_TYPES).map(type=>{
+    const delta={eagles:-2,birdies:-1,pars:0,doubles:2,triples:3}[type];
+    const known=type==="aces"?events.filter(h=>h.strokes!==null):events;
+    const matching=known.filter(h=>type==="aces"?h.strokes===1:h.delta===delta);
+    const contributors=teams.map(team=>({id:team.id,name:team.name,count:matching.filter(h=>h.teamId===team.id).length})).filter(team=>team.count>0).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,"es"));
+    return [type,{count:matching.length,knownHoles:known.length,coveredRounds:new Set(known.map(h=>`${h.teamId}:${h.index}`)).size,contributors}];
+  }));
+  const moneyTeams=teams.map(team=>({...team,money:team.weeks.reduce((sum,w)=>sum+Math.round(w.money*100),0)/100})).sort((a,b)=>b.money-a.money||a.name.localeCompare(b.name,"es"));
+  const moneyRanking=moneyTeams.map(team=>({...team,moneyRank:moneyTeams.findIndex(other=>other.money===team.money)+1}));
   return {teams,rounds:rounds.length,weeks:source.weeks.length,points:teams.reduce((sum,t)=>sum+t.points,0),
-    best,records,consistent,mostWins,winners:mostWins?teams.filter(t=>t.wins===mostWins):[],
-    money:teams.reduce((sum,t)=>sum+t.money,0)};
+    best,records,consistent,mostWins,winners:mostWins?teams.filter(t=>t.wins===mostWins):[],holeMetrics,moneyRanking,
+    money:moneyTeams.reduce((sum,t)=>sum+Math.round(t.money*100),0)/100};
 }
 
 export function createWrappedSlide(type, source) {
@@ -65,10 +86,17 @@ export function createWrappedSlide(type, source) {
     "story-impact":["ESTO MERECE CONTARSE","Hubo un antes. Y un después.","Escribe ese momento que cambió el tour."],
     "story-photo":["FUERA DEL SCORE","Esta imagen lo dice todo.","Los momentos que también cuentan."],
     "story-sequence":["ASÍ LO VIVIMOS","Una historia en tres tiempos.","Todo empezó con una idea.\nDespués llegó el momento.\nY el resto ya es historia."],
+    eagles:["DOS BAJO PAR","Eagles que dejaron huella.",""],
+    birdies:["UNO BAJO PAR","Los birdies del tour.",""],
+    aces:["UN SOLO GOLPE","El hoyo perfecto.",""],
+    pars:["EN SU PUNTO","Los pares también cuentan.",""],
+    doubles:["DOS SOBRE PAR","Los dobles del tour.",""],
+    triples:["TRES SOBRE PAR","Los triples también fueron parte.",""],
+    money:["PREMIOS DEL TOUR","Así se repartió el dinero.",""],
     finale:["ESTO FUE HOYO 20","Nos vemos en el pr\u00f3ximo tour.",""],
   };
   const [kicker,title,body]=defaults[type]||defaults.text;
-  return {id:crypto.randomUUID(),type,kicker,title,body,tone:({cover:"forest",numbers:"cream",quiz:"clay",ranking:"gold",race:"forest",reveal:"cream",cards:"forest",awards:"gold",text:"clay","story-impact":"gold","story-photo":"forest","story-sequence":"cream",finale:"forest"})[type]||"forest",
+  return {id:crypto.randomUUID(),type,kicker,title,body,tone:({cover:"forest",numbers:"cream",quiz:"clay",ranking:"gold",race:"forest",reveal:"cream",cards:"forest",awards:"gold",text:"clay","story-impact":"gold","story-photo":"forest","story-sequence":"cream",eagles:"gold",birdies:"forest",aces:"cream",pars:"cream",doubles:"clay",triples:"clay",money:"gold",finale:"forest"})[type]||"forest",
     enabled:type!=="quiz"||quizTeams.length>=2,options:type==="quiz"?choices:[],answer:0,revealText:type==="quiz"&&leader?`${leader.name} sumó ${wrappedNumber(leader.points)} puntos.`:"\u00a1Ese fue el resultado!",image:""};
 }
 
