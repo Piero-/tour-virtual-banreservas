@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowLeft, Share2, Link, RotateCcw, Play, Pause, Check, X, FlipHorizontal } from "lucide-react";
-import { wrappedStats, wrappedRankings, wrappedNumber, scoreLabel, wrappedTypography, wrappedStoryLines } from "./wrapped-model.js";
+import { wrappedStats, wrappedRankings, wrappedNumber, scoreLabel, wrappedTypography, wrappedStoryLines, WRAPPED_HOLE_TYPES } from "./wrapped-model.js";
 
 function Count({ value, active }) {
   const [shown,setShown]=useState(value);
@@ -14,21 +14,39 @@ function Count({ value, active }) {
 
 function Race({ source, active, slideId }) {
   const [week,setWeek]=useState(Math.max(0,source.weeks.length-1)),[playing,setPlaying]=useState(false);
+  const lanes=useRef(null),positions=useRef(new Map()),previousSource=useRef(source);
+  function rememberPositions(){
+    if(!lanes.current)return;const top=lanes.current.getBoundingClientRect().top;
+    positions.current=new Map([...lanes.current.children].map(row=>[row.dataset.teamId,row.getBoundingClientRect().top-top]));
+  }
+  useLayoutEffect(()=>{
+    if(!lanes.current)return;
+    const rows=[...lanes.current.children],old=positions.current;
+    const animate=active&&old.size>0&&previousSource.current===source&&!matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const next=new Map(rows.map(row=>[row.dataset.teamId,row.offsetTop])),animations=[];
+    if(animate)for(const row of rows){
+      const before=old.get(row.dataset.teamId),after=next.get(row.dataset.teamId);
+      if(before!==undefined&&Math.abs(before-after)<1)continue;
+      animations.push(row.animate(before===undefined?[{opacity:0,transform:"translateY(12px)"},{opacity:1,transform:"translateY(0)"}]:[{transform:`translateY(${before-after}px)`},{transform:"translateY(0)"}],{duration:480,easing:"cubic-bezier(.22,.61,.36,1)"}));
+    }
+    positions.current=next;previousSource.current=source;
+    return()=>animations.forEach(animation=>animation.cancel());
+  },[week,source,active]);
   useEffect(()=>{setWeek(Math.max(0,source.weeks.length-1));setPlaying(false);},[source]);
   useEffect(()=>{if(!active)setPlaying(false);},[active]);
   useEffect(()=>{
     if(!playing)return;
-    const timer=setInterval(()=>setWeek(value=>{if(value>=source.weeks.length-1){setPlaying(false);return value;}return value+1;}),950);
+    const timer=setInterval(()=>{rememberPositions();setWeek(value=>{if(value>=source.weeks.length-1){setPlaying(false);return value;}return value+1;});},950);
     return()=>clearInterval(timer);
   },[playing,source.weeks.length]);
   if(!source.weeks.length)return <p className="wrapped-empty">Aún no hay semanas completadas.</p>;
   const selectedWeek=Math.min(week,source.weeks.length-1),weekLabel=`Semana ${selectedWeek+1}`,name=source.weeks[selectedWeek];
   const rows=wrappedRankings(source,selectedWeek+1).slice(0,5),max=Math.max(1,...rows.map(row=>row.points));
   return <div className="wrapped-race">
-    <div className="wrapped-race-label"><strong>Puntos acumulados</strong><button type="button" className="wrapped-icon" aria-label={playing?"Pausar carrera":"Reproducir carrera"} title={playing?"Pausar":"Reproducir"} onClick={()=>{if(!playing)setWeek(0);setPlaying(!playing);}}>{playing?<Pause size={18}/>:<Play size={18}/>}</button></div>
-    <div className="wrapped-race-lanes">{rows.map(row=><div className="wrapped-lane" key={row.id}><div><b>{row.name}</b><strong>{wrappedNumber(row.points)}</strong></div><div className="wrapped-track"><span style={{width:`${row.points/max*100}%`}}/></div></div>)}</div>
+    <div className="wrapped-race-label"><strong>Puntos acumulados</strong><button type="button" className="wrapped-icon" aria-label={playing?"Pausar carrera":"Reproducir carrera"} title={playing?"Pausar":"Reproducir"} onClick={()=>{if(!playing){rememberPositions();setWeek(0);}setPlaying(!playing);}}>{playing?<Pause size={18}/>:<Play size={18}/>}</button></div>
+    <div className="wrapped-race-lanes" ref={lanes}>{rows.map(row=><div className="wrapped-lane" key={row.id} data-team-id={row.id}><div><span className="wrapped-race-position">{String(row.rank).padStart(2,"0")}</span><b>{row.name}</b><strong>{wrappedNumber(row.points)}</strong></div><div className="wrapped-track"><span style={{width:`${row.points/max*100}%`}}/></div></div>)}</div>
     <div className="wrapped-race-controls"><div className="wrapped-race-selection"><output id={`race-week-${slideId}`} aria-live={playing?"off":"polite"}><strong>{weekLabel}</strong>{name!==weekLabel&&<small>{name}</small>}</output><span>{selectedWeek+1} / {source.weeks.length}</span></div>
-      <input type="range" min="0" max={source.weeks.length-1} value={selectedWeek} disabled={source.weeks.length===1} aria-label="Semana de la carrera" aria-describedby={`race-week-${slideId}`} aria-valuetext={`${weekLabel}${name!==weekLabel?` · ${name}`:""}, de ${source.weeks.length}`} onChange={event=>{setPlaying(false);setWeek(Number(event.target.value));}}/>
+      <input type="range" min="0" max={source.weeks.length-1} value={selectedWeek} disabled={source.weeks.length===1} aria-label="Semana de la carrera" aria-describedby={`race-week-${slideId}`} aria-valuetext={`${weekLabel}${name!==weekLabel?` · ${name}`:""}, de ${source.weeks.length}`} onChange={event=>{rememberPositions();setPlaying(false);setWeek(Number(event.target.value));}}/>
       <div className="wrapped-race-endpoints" aria-hidden="true"><span>1</span><span>{source.weeks.length}</span></div>
     </div>
   </div>;
@@ -58,6 +76,10 @@ function AwardNames({ teams, empty }) {
 
 function SlideBody({ slide, source, stats, active, answers, answer, revealed, reveal, teamId }) {
   switch(slide.type){
+    case "hole-stats": {
+      const coverage=stats.holeMetrics.eagles,aces=stats.holeMetrics.aces;
+      return <div className="wrapped-hole-overview"><div className="wrapped-hole-grid">{Object.entries(WRAPPED_HOLE_TYPES).map(([type,label])=>{const metric=stats.holeMetrics[type];return <div key={type}><strong>{metric.knownHoles?<Count value={metric.count} active={active}/>:"—"}</strong><span>{label}</span></div>;})}</div><small className="wrapped-stat-coverage">{coverage.knownHoles?`${coverage.knownHoles} hoyos registrados · ${coverage.coveredRounds} de ${stats.rounds} rondas`:"Sin tarjetas de hoyos registradas."}{coverage.knownHoles>aces.knownHoles&&<span>Hoyos en uno: {aces.knownHoles} hoyos con golpes verificados.</span>}</small></div>;
+    }
     case "eagles": case "birdies": case "aces": case "pars": case "doubles": case "triples": {
       const metric=stats.holeMetrics[slide.type];
       return <div className="wrapped-hole-stat"><strong className="wrapped-hole-total">{metric.knownHoles?<Count value={metric.count} active={active}/>:"—"}</strong><span className="wrapped-hole-unit">{({eagles:"EAGLES",birdies:"BIRDIES",aces:"HOYOS EN UNO",pars:"PARES",doubles:"DOBLES BOGEYS",triples:"TRIPLES BOGEYS"})[slide.type]}</span>

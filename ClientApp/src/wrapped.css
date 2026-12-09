@@ -101,6 +101,13 @@
 .wrapped-numbers>div:first-child strong{font-size:calc(140px * var(--wrapped-data-scale,1))}
 .wrapped-numbers span{font-size:14px;display:block;margin-top:6px}
 .wrapped-hole-stat{display:flex;flex-direction:column;gap:13px}
+.wrapped-hole-overview{display:flex;flex-direction:column;gap:14px;width:100%;min-width:0}
+.wrapped-hole-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+.wrapped-hole-grid>div{border-top:1px solid var(--slide-line);padding:18px 14px 18px 0;min-width:0;display:flex;flex-direction:column;gap:8px}
+.wrapped-hole-grid>div:nth-child(even){border-left:1px solid var(--slide-line);padding-left:20px;padding-right:0}
+.wrapped-hole-grid strong{font-size:calc(76px * var(--wrapped-data-scale,1));line-height:1;font-weight:900;color:var(--slide-accent);overflow-wrap:anywhere}
+.wrapped-hole-grid span{font-size:calc(14px * var(--wrapped-body-scale,1));line-height:1.3;font-weight:700;overflow-wrap:anywhere}
+.wrapped-hole-overview .wrapped-stat-coverage>span{display:block;margin-top:4px}
 .wrapped-hole-total{font-size:calc(180px * var(--wrapped-data-scale,1));line-height:.9;font-weight:900;color:var(--slide-accent)}
 .wrapped-hole-unit,.wrapped-money-label{font-size:12px;line-height:1.4;font-weight:800}
 .wrapped-hole-contributors{padding:0;margin:14px 0 0;list-style:none}
@@ -138,13 +145,14 @@
 .wrapped-race{display:flex;flex-direction:column;gap:13px;width:100%;min-width:0;max-width:100%}
 .wrapped-race-label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;border-bottom:1px solid var(--slide-line);padding-bottom:8px;min-width:0}
 .wrapped-race-label>strong{min-width:0;overflow-wrap:anywhere}
-.wrapped-race-lanes{display:flex;flex-direction:column;gap:13px;min-width:0;width:100%}
-.wrapped-lane{width:100%;min-width:0;max-width:100%}
-.wrapped-lane>div:first-child{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:12px;font-size:calc(14px * var(--wrapped-body-scale,1));margin-bottom:8px;min-width:0}
+.wrapped-race-lanes{position:relative;display:flex;flex-direction:column;gap:13px;min-width:0;width:100%}
+.wrapped-lane{position:relative;width:100%;min-width:0;max-width:100%;background:var(--slide-bg)}
+.wrapped-lane>div:first-child{display:grid;grid-template-columns:22px minmax(0,1fr) max-content;align-items:center;gap:8px;font-size:calc(14px * var(--wrapped-body-scale,1));margin-bottom:8px;min-width:0}
+.wrapped-race-position{font-size:11px;font-weight:800;opacity:.6;font-variant-numeric:tabular-nums}
 .wrapped-lane b{overflow-wrap:anywhere;line-height:1.2;min-width:0}
 .wrapped-lane strong{text-align:right;font-variant-numeric:tabular-nums}
 .wrapped-track{height:7px;background:#80808030;width:100%;overflow:hidden}
-.wrapped-track span{display:block;height:100%;background:var(--slide-accent);transition:width .6s ease}
+.wrapped-track span{display:block;height:100%;background:var(--slide-accent);transition:width .48s cubic-bezier(.22,.61,.36,1)}
 .wrapped-race-week{font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--slide-line);padding-bottom:8px}
 .wrapped-race-row{position:relative;display:grid;grid-template-columns:30px 1fr 55px;align-items:center;gap:8px;padding:12px 0;font-size:14px;min-height:50px}
 .wrapped-race-row .wrapped-race-bar{position:absolute;left:30px;bottom:0;height:4px;background:var(--slide-accent);transition:width .6s ease;max-width:calc(100% - 30px)}
@@ -243,6 +251,9 @@
 .is-preview .wrapped-player-nav{bottom:12px}
 .is-preview .wrapped-toast{position:absolute;bottom:62px;max-width:90%;font-size:11px}
 @container (max-width:600px){
+  .wrapped-hole-grid strong{font-size:calc(56px * var(--wrapped-data-scale,1))}
+  .wrapped-hole-grid span{font-size:calc(12px * var(--wrapped-body-scale,1))}
+  .wrapped-hole-grid>div{padding-top:15px;padding-bottom:15px}
   .wrapped-hole-total{font-size:calc(135px * var(--wrapped-data-scale,1))}
   .wrapped-money-total{font-size:calc(62px * var(--wrapped-data-scale,1))}
   .wrapped-money-total.is-long{font-size:calc(43px * var(--wrapped-data-scale,1))}
@@ -291,6 +302,8 @@
   .wrapped-story-photo{max-height:260px}
 }
 @container (max-height:740px){
+  .wrapped-hole-grid strong{font-size:calc(44px * var(--wrapped-data-scale,1))}
+  .wrapped-hole-grid>div{padding-top:12px;padding-bottom:12px}
   .wrapped-hole-total{font-size:calc(105px * var(--wrapped-data-scale,1))}
   .wrapped-hole-contributors li{padding:9px 0;font-size:calc(16px * var(--wrapped-body-scale,1))}
   .wrapped-money-total{font-size:calc(54px * var(--wrapped-data-scale,1))}

@@ -7,7 +7,7 @@ namespace TourVirtual.Api.Data;
 
 public static class TourWrapped
 {
-    private static readonly HashSet<string> Types = ["cover", "numbers", "quiz", "ranking", "race", "reveal", "cards", "awards", "text", "story-impact", "story-photo", "story-sequence", "eagles", "birdies", "aces", "pars", "doubles", "triples", "money", "finale"];
+    private static readonly HashSet<string> Types = ["cover", "numbers", "quiz", "ranking", "race", "reveal", "cards", "awards", "text", "story-impact", "story-photo", "story-sequence", "hole-stats", "eagles", "birdies", "aces", "pars", "doubles", "triples", "money", "finale"];
     private static readonly HashSet<string> Tones = ["forest", "gold", "cream", "clay"];
 
     private static string Text(JsonNode? node, int max, string fallback = "")

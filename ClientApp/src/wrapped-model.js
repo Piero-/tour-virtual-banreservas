@@ -3,7 +3,7 @@ export const WRAPPED_STORY_TYPES = {text:"Clásica","story-impact":"Impacto tipo
 Object.entries(WRAPPED_STORY_TYPES).filter(([type])=>type!=="text").forEach(([type,label])=>{WRAPPED_TYPES[type]=`Historia · ${label}`;});
 export const wrappedStoryLines = text => String(text||"").split(/\n+/).map(line=>line.trim()).filter(Boolean);
 export const WRAPPED_HOLE_TYPES = {eagles:"Eagles",birdies:"Birdies",aces:"Hoyos en uno",pars:"Pares",doubles:"Dobles bogeys",triples:"Triples bogeys"};
-Object.assign(WRAPPED_TYPES,WRAPPED_HOLE_TYPES,{money:"Dinero repartido"});
+Object.assign(WRAPPED_TYPES,{"hole-stats":"Resultados de hoyos",money:"Dinero repartido"});
 export const WRAPPED_TONES = { forest:"Verde", gold:"Dorado", cream:"Marfil", clay:"Terracota" };
 export const WRAPPED_FONT_ROLES = { title:"Título", body:"Texto", kicker:"Antetítulo", data:"Cifras y nombres" };
 export function wrappedTypography(slide) {
@@ -87,6 +87,7 @@ export function createWrappedSlide(type, source) {
     "story-photo":["FUERA DEL SCORE","Esta imagen lo dice todo.","Los momentos que también cuentan."],
     "story-sequence":["ASÍ LO VIVIMOS","Una historia en tres tiempos.","Todo empezó con una idea.\nDespués llegó el momento.\nY el resto ya es historia."],
     eagles:["DOS BAJO PAR","Eagles que dejaron huella.",""],
+    "hole-stats":["EL TOUR, GOLPE A GOLPE","Cada golpe cuenta.",""],
     birdies:["UNO BAJO PAR","Los birdies del tour.",""],
     aces:["UN SOLO GOLPE","El hoyo perfecto.",""],
     pars:["EN SU PUNTO","Los pares también cuentan.",""],
@@ -110,4 +111,14 @@ export function moveWrappedSlide(project, id, direction) {
   if(index<0||next<0||next>=project.slides.length)return project;
   const slides=[...project.slides];[slides[index],slides[next]]=[slides[next],slides[index]];
   return {...project,slides};
+}
+
+export function consolidateWrappedHoleSlides(project) {
+  const old=project.slides.filter(slide=>Object.hasOwn(WRAPPED_HOLE_TYPES,slide.type));
+  if(!old.length)return project;
+  const existing=project.slides.find(slide=>slide.type==="hole-stats"),first=old[0];
+  const summary=existing||{...first,type:"hole-stats",kicker:"EL TOUR, GOLPE A GOLPE",
+    title:first.title===createWrappedSlide(first.type,project.source).title?"Cada golpe cuenta.":first.title,
+    enabled:old.some(slide=>slide.enabled)};
+  return {...project,slides:project.slides.flatMap(slide=>Object.hasOwn(WRAPPED_HOLE_TYPES,slide.type)?(!existing&&slide.id===first.id?[summary]:[]):[slide])};
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUp, ArrowDown, Plus, X, Trash2, Eye, EyeOff, Save, Copy, ExternalLink, Upload, RefreshCw, Check, CloudOff } from "lucide-react";
 import WrappedPlayer from "./WrappedPlayer";
-import { WRAPPED_TYPES, WRAPPED_STORY_TYPES, WRAPPED_TONES, WRAPPED_FONT_ROLES, wrappedTypography, createWrappedProject, createWrappedSlide, moveWrappedSlide, sanitizeWrappedSource } from "./wrapped-model.js";
+import { WRAPPED_TYPES, WRAPPED_STORY_TYPES, WRAPPED_TONES, WRAPPED_FONT_ROLES, wrappedTypography, createWrappedProject, createWrappedSlide, moveWrappedSlide, sanitizeWrappedSource, consolidateWrappedHoleSlides } from "./wrapped-model.js";
 import "./wrapped.css";
 import { PHOTO_ACCEPT, normalizeMobilePhoto } from "./mobile-photo.js";
 
@@ -26,10 +26,10 @@ export default function WrappedCreator({ apiBase="" }) {
       try{
         const options=window.getWrappedSources();if(cancelled)return;setSources(options);
         const draft=await request("/draft");if(cancelled)return;
-        const initial=draft.project||createWrappedProject(options[0]||{weeks:[],results:[]});
-        revision.current=draft.revision;latest.current=initial;saved.current=draft.project?JSON.stringify(initial):"";
+        const initial=consolidateWrappedHoleSlides(draft.project||createWrappedProject(options[0]||{weeks:[],results:[]}));
+        revision.current=draft.revision;latest.current=initial;saved.current=draft.project?JSON.stringify(draft.project):"";
         setProject(initial);setSelected(initial.slides[0]?.id||"");setPublished(draft.publishedId||null);setStatus(draft.project?"Guardado":"Sin guardar");
-        try{const local=JSON.parse(localStorage.getItem(backupKey)||"null");if(local?.project&&JSON.stringify(local.project)!==JSON.stringify(initial))setRecovery(local.project);}catch{/* Ignore an unavailable recovery copy. */}
+        try{const local=JSON.parse(localStorage.getItem(backupKey)||"null");if(local?.project){const recovered=consolidateWrappedHoleSlides(local.project);if(JSON.stringify(recovered)!==JSON.stringify(initial))setRecovery(recovered);}}catch{/* Ignore an unavailable recovery copy. */}
       }catch(e){if(!cancelled)setError(e.message);}
     };
     start();return()=>{cancelled=true;mounted.current=false;clearTimeout(timer);};

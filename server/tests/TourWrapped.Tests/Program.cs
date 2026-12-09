@@ -32,11 +32,11 @@ foreach(var type in new[]{"story-impact","story-photo","story-sequence"}){
 }
 var statsProject=project.DeepClone().AsObject();
 statsProject["source"]!["teams"]![0]!["weeks"]![0]!["holes"]=JsonNode.Parse("""[{"hole":3,"delta":-2,"strokes":1}]""");
-foreach(var type in new[]{"eagles","birdies","aces","pars","doubles","triples","money"}){
+foreach(var type in new[]{"hole-stats","eagles","birdies","aces","pars","doubles","triples","money"}){
  statsProject["slides"]![0]!["type"]=type;var normalized=TourWrapped.Normalize(statsProject);
  Check(normalized["slides"]![0]!["type"]!.GetValue<string>()==type);
  Check(normalized["source"]!["teams"]![0]!["weeks"]![0]!["holes"]![0]!["strokes"]!.GetValue<double>()==1);
 }
 bad=statsProject.DeepClone().AsObject();bad["source"]!["teams"]![0]!["weeks"]![0]!["holes"]!.AsArray().Add(JsonNode.Parse("""{"hole":3,"delta":0}"""));Reject(bad);
 bad=statsProject.DeepClone().AsObject();bad["source"]!["teams"]![0]!["weeks"]![0]!["holes"]![0]!["strokes"]=12;Reject(bad);
-Console.WriteLine("Wrapped validation: 37 checks passed.");
+Console.WriteLine("Wrapped validation: 39 checks passed.");
