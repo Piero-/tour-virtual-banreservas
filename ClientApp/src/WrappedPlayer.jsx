@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowLeft, Share2, Link, RotateCcw, Play, Pause, Check, X, FlipHorizontal } from "lucide-react";
-import { wrappedStats, wrappedRankings, wrappedNumber, scoreLabel, wrappedTypography, wrappedStoryLines, WRAPPED_HOLE_TYPES } from "./wrapped-model.js";
+import { wrappedStats, wrappedRankings, wrappedNumber, scoreLabel, wrappedTypography, wrappedStoryLines, visibleWrappedHoleMetrics } from "./wrapped-model.js";
 
 function Count({ value, active }) {
   const [shown,setShown]=useState(value);
@@ -78,7 +78,9 @@ function SlideBody({ slide, source, stats, active, answers, answer, revealed, re
   switch(slide.type){
     case "hole-stats": {
       const coverage=stats.holeMetrics.eagles,aces=stats.holeMetrics.aces;
-      return <div className="wrapped-hole-overview"><div className="wrapped-hole-grid">{Object.entries(WRAPPED_HOLE_TYPES).map(([type,label])=>{const metric=stats.holeMetrics[type];return <div key={type}><strong>{metric.knownHoles?<Count value={metric.count} active={active}/>:"—"}</strong><span>{label}</span></div>;})}</div><small className="wrapped-stat-coverage">{stats.recordedHoleCount?`${stats.recordedHoleCount} hoyos registrados · ${stats.recordedHoleRounds} de ${stats.holeRoundCount} rondas`:"Sin tarjetas de hoyos registradas."}{stats.recordedHoleCount>coverage.knownHoles&&<span>Resultado contra par conocido: {coverage.knownHoles} hoyos.</span>}{stats.recordedHoleCount>aces.knownHoles&&<span>Hoyos en uno: {aces.knownHoles} hoyos con golpes verificados.</span>}</small></div>;
+      const metrics=visibleWrappedHoleMetrics(stats);
+      if(!metrics.length)return <p className="wrapped-empty">Sin resultados registrados.</p>;
+      return <div className="wrapped-hole-overview"><div className="wrapped-hole-grid">{metrics.map(metric=><div key={metric.type}><strong><Count value={metric.count} active={active}/></strong><span>{metric.label}</span></div>)}</div><small className="wrapped-stat-coverage">{`${stats.recordedHoleCount} hoyos registrados · ${stats.recordedHoleRounds} de ${stats.holeRoundCount} rondas`}{coverage.knownHoles>0&&stats.recordedHoleCount>coverage.knownHoles&&<span>Resultado contra par conocido: {coverage.knownHoles} hoyos.</span>}{metrics.some(metric=>metric.type==="aces")&&stats.recordedHoleCount>aces.knownHoles&&<span>Hoyos en uno: {aces.knownHoles} hoyos con golpes verificados.</span>}</small></div>;
     }
     case "eagles": case "birdies": case "aces": case "pars": case "doubles": case "triples": {
       const metric=stats.holeMetrics[slide.type];
@@ -123,8 +125,8 @@ async function captureSlide(element) {
 }
 
 export default function WrappedPlayer({ project, preview=false, selectedId, onVisible, publicationId, shareUrl, teamId="" }) {
-  const slides=useMemo(()=>project.slides.filter(slide=>preview||slide.enabled),[project.slides,preview]);
   const stats=useMemo(()=>wrappedStats(project.source),[project.source]);
+  const slides=useMemo(()=>project.slides.filter(slide=>preview||slide.enabled&&(slide.type!=="hole-stats"||visibleWrappedHoleMetrics(stats).length>0)),[project.slides,preview,stats]);
   const root=useRef(null),sections=useRef(new Map()),activeRef=useRef(null);
   const [active,setActive]=useState(0),[answers,setAnswers]=useState({}),[reveals,setReveals]=useState({}),[notice,setNotice]=useState(""),[sharing,setSharing]=useState(false);
   useEffect(()=>{
@@ -162,6 +164,7 @@ export default function WrappedPlayer({ project, preview=false, selectedId, onVi
   }
   async function copyLink(){try{await navigator.clipboard.writeText(`${shareUrl}#${slides[active]?.id||""}`);setNotice("Enlace copiado");}catch{setNotice("No se pudo copiar el enlace.");}}
   const reset=()=>{setAnswers({});setReveals({});if(publicationId)try{sessionStorage.removeItem(`wrapped-answers:${publicationId}`);}catch{}go(0);};
+  if(!slides.length)return <div className="wrapped-player"><p className="wrapped-empty">Sin resultados disponibles.</p></div>;
   return <div className={`wrapped-player${preview?" is-preview":""}`}>
     <div className="wrapped-player-tools"><span>{String(active+1).padStart(2,"0")} / {String(slides.length).padStart(2,"0")}</span><div>
       <button type="button" className="wrapped-icon" title="Reiniciar recorrido" aria-label="Reiniciar recorrido" onClick={reset}><RotateCcw size={18}/></button>

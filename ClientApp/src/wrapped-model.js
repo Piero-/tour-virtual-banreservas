@@ -4,6 +4,12 @@ Object.entries(WRAPPED_STORY_TYPES).filter(([type])=>type!=="text").forEach(([ty
 export const wrappedStoryLines = text => String(text||"").split(/\n+/).map(line=>line.trim()).filter(Boolean);
 export const WRAPPED_HOLE_TYPES = {eagles:"Eagles",birdies:"Birdies",aces:"Hoyos en uno",pars:"Pares",doubles:"Dobles bogeys",triples:"Triples bogeys"};
 Object.assign(WRAPPED_TYPES,{"hole-stats":"Resultados de hoyos",money:"Dinero repartido"});
+export function visibleWrappedHoleMetrics(stats) {
+  return Object.entries(WRAPPED_HOLE_TYPES).flatMap(([type,label])=>{
+    const metric=stats.holeMetrics[type];
+    return metric?.knownHoles>0&&metric.count>0?[{type,label,...metric}]:[];
+  });
+}
 export const WRAPPED_TONES = { forest:"Verde", gold:"Dorado", cream:"Marfil", clay:"Terracota" };
 export const WRAPPED_FONT_ROLES = { title:"Título", body:"Texto", kicker:"Antetítulo", data:"Cifras y nombres" };
 export function wrappedTypography(slide) {
