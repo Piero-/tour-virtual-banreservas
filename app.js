@@ -1,5 +1,6 @@
 const POINTS_BY_PLACE = [500, 375, 265, 200, 150, 125, 100, 80, 65, 50, 40, 30, 20, 10, 0, 0, 0, 0, 0, 0];
 const IS_ROULETTE_PAGE = /\/ruleta\/?$/.test(window.location.pathname);
+const IS_WRAPPED_CREATOR = /^\/tour-[ac]\/wrapped\/crear\/?$/.test(window.location.pathname);
 const MIN_TEAMS = 3;
 const MAX_TEAMS = 20;
 const MAX_WEEKS = 11;
@@ -352,7 +353,7 @@ function normalizeAppStatePayload(saved) {
 }
 
 function categoryFromPath(pathname = window.location.pathname) {
-  const normalizedPath = String(pathname || "").replace(/\/ruleta\/?$/, "").replace(/\/+$/, "") || "/";
+  const normalizedPath = String(pathname || "").replace(/\/wrapped\/crear\/?$/, "").replace(/\/ruleta\/?$/, "").replace(/\/+$/, "") || "/";
   if (normalizedPath === CATEGORY_ROUTES.A) return "A";
   if (normalizedPath === CATEGORY_ROUTES.C) return "C";
   return null;
@@ -374,7 +375,7 @@ function syncCategoryRoute(category, { replace = false } = {}) {
 }
 
 function saveState(immediate = false) {
-  if (IS_ROULETTE_PAGE) return;
+  if (IS_ROULETTE_PAGE || IS_WRAPPED_CREATOR) return;
   state.activeWeek = activeWeek;
   appState.categories[appState.activeCategory] = state;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
@@ -495,6 +496,10 @@ function updateAccessUi() {
     intelligenceButton.hidden = !adminToken || currentUser?.username !== "piero";
     intelligenceButton.href = `${CATEGORY_ROUTES[appState.activeCategory]}/inteligencia`;
   }
+  const wrappedButton = document.querySelector("#wrappedCreatorButton");
+  if (wrappedButton) wrappedButton.href = `${CATEGORY_ROUTES[appState.activeCategory]}/wrapped/crear`;
+  const wrappedLink = document.querySelector("#wrappedPublicLink");
+  if (wrappedLink) wrappedLink.href = `${CATEGORY_ROUTES[appState.activeCategory]}/wrapped`;
 
   [els.teamCountInput, els.weekLimitInput, els.finalDonationInput].forEach((input) => {
     if (input) input.disabled = !isAdmin;
@@ -577,7 +582,7 @@ function logoutAdmin() {
 }
 
 async function pollForRemoteUpdates() {
-  if (IS_ROULETTE_PAGE) return;
+  if (IS_ROULETTE_PAGE || IS_WRAPPED_CREATOR) return;
   if (isArchivingSeason) return;
   if (!window.fetch || !API_STATE_URL || isApplyingRemoteState) return;
   if (apiSaveTimer || Date.now() - lastLocalSaveAt < LOCAL_SAVE_GRACE_MS) return;
@@ -2404,6 +2409,22 @@ window.getSocialReportData = (mode = "week") => {
 };
 
 window.notifyReportCopy = (message, error = false) => showToast(message, error ? "error" : undefined);
+
+window.getWrappedSources = () => {
+  if (!requireAdmin()) return [];
+  const cutoff = overallCutoffWeek();
+  const current = buildSeasonArchive("Tour actual");
+  current.id = "current";
+  current.weeks = current.weeks.slice(0, cutoff);
+  current.results = current.results.map(team => ({ ...team, weeks: team.weeks.slice(0, cutoff) }));
+  const summaries = [current, ...appState.archives.filter(archive => (archive.categoryId || "A") === appState.activeCategory)];
+  return summaries.map(source => ({ id: source.id, name: source.name, category: source.category,
+    weeks: (source.weeks || []).map(week => week.name),
+    results: (source.results || []).map(team => ({ id: team.id, name: team.name, weeks: team.weeks.map(week => ({
+      score: week.score || "", points: week.points || 0, place: week.place ?? null, money: week.money || 0,
+    })) })),
+  }));
+};
 
 function handleWeekLimitChange() {
   if (!requireAdmin()) return;

@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {createWrappedProject,createWrappedSlide,moveWrappedSlide,relativeScore,sanitizeWrappedSource,wrappedRankings,wrappedStats} from './src/wrapped-model.js';
+const source={id:'current',name:'Tour',category:'A',weeks:['S1','S2'],private:'secret',results:[
+  {id:'a',name:'Las Estrellas Michelin',members:['private'],weeks:[{score:'-7',points:500,money:3000,place:1},{score:'E',points:200,money:0,place:4}]},
+  {id:'b',name:'Brea',weeks:[{score:'-4',points:200,money:0,place:4},{score:'-7',points:500,money:3000,place:1}]},
+  {id:'c',name:'Salva',weeks:[{score:'',points:0,money:0,place:null},{score:'-2',points:375,money:1800,place:2}]}]};
+test('Scores distinguish unplayed from even par',()=>{assert.equal(relativeScore(''),null);assert.equal(relativeScore('E'),0);assert.equal(relativeScore('-7'),-7);assert.equal(relativeScore('oops'),null);});
+test('Snapshot excludes members, payments and private fields',()=>{const clean=sanitizeWrappedSource(source);assert.equal(clean.private,undefined);assert.equal(clean.teams[0].members,undefined);assert.equal(clean.teams[0].weeks[0].paid,undefined);});
+test('Ranking preserves shared points and historical cutoff',()=>{const clean=sanitizeWrappedSource(source);assert.deepEqual(wrappedRankings(clean).map(t=>t.rank),[1,1,3]);assert.equal(wrappedRankings(clean,1)[0].id,'a');});
+test('Real rounds, records, wins and consistency',()=>{const stats=wrappedStats(sanitizeWrappedSource(source));assert.equal(stats.rounds,5);assert.equal(stats.best,-7);assert.equal(stats.records.length,2);assert.equal(stats.winners.length,2);assert.equal(stats.consistent.length,2);assert.equal(stats.teams.find(t=>t.id==='c').played,1);});
+test('Ten editable templates, distinct ids, no ambiguous quiz answer',()=>{const project=createWrappedProject(source);assert.equal(project.slides.length,10);assert.equal(new Set(project.slides.map(t=>t.id)).size,10);const quiz=project.slides.find(t=>t.type==='quiz');assert.ok(quiz.enabled);const leaders=wrappedRankings(project.source).filter(t=>t.rank===1);assert.equal(quiz.options.filter(name=>leaders.some(t=>t.name===name)).length,1);assert.equal(quiz.options[quiz.answer],leaders[0].name);});
+test('No invented winners or quiz when empty',()=>{const clean=sanitizeWrappedSource({weeks:[],results:[]});assert.equal(wrappedStats(clean).best,null);assert.equal(wrappedStats(clean).winners.length,0);assert.equal(createWrappedSlide('quiz',clean).enabled,false);});
+test('Slide reorder is immutable and bounded',()=>{const project=createWrappedProject(source),id=project.slides[1].id;const next=moveWrappedSlide(project,id,-1);assert.equal(next.slides[0].id,id);assert.notEqual(project.slides[0].id,id);assert.equal(moveWrappedSlide(project,project.slides[0].id,-1),project);});
+test('Legacy bridge limits live history to completed weeks and excludes finance and members',()=>{
+ const code=readFileSync(new URL('../app.js',import.meta.url),'utf8'),start=code.indexOf('window.getWrappedSources =');
+ const archive={...structuredClone(source),id:'old',categoryId:'A',weeks:source.weeks.map(name=>({name})),snapshot:{secret:true}};
+ const context=vm.createContext({window:{},requireAdmin:()=>true,overallCutoffWeek:()=>1,buildSeasonArchive:()=>structuredClone(archive),appState:{activeCategory:'A',archives:[archive,{...archive,id:'other',categoryId:'C'}]}});
+ vm.runInContext(code.slice(start,code.indexOf('\n};',start)+3),context);
+ const summaries=JSON.parse(JSON.stringify(context.window.getWrappedSources()));
+ assert.equal(summaries.length,2);assert.equal(summaries[0].weeks.length,1);assert.equal(summaries[1].weeks.length,2);assert.equal(summaries[0].results[0].weeks.length,1);assert.equal(summaries[0].snapshot,undefined);assert.equal(summaries[0].results[0].members,undefined);
+});
+test('Opening the creator cannot save or poll the underlying tour',async()=>{
+ const code=readFileSync(new URL('../app.js',import.meta.url),'utf8');
+ const context=vm.createContext({IS_ROULETTE_PAGE:false,IS_WRAPPED_CREATOR:true});
+ for(const name of ['saveState','pollForRemoteUpdates']){const start=code.indexOf(`${name==='pollForRemoteUpdates'?'async ':''}function ${name}(`);vm.runInContext(code.slice(start,code.indexOf('\n}',start)+2),context);}
+ assert.equal(context.saveState(true),undefined);assert.equal(await context.pollForRemoteUpdates(),undefined);
+});

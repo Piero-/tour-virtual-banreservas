@@ -1,0 +1,72 @@
+export const WRAPPED_TYPES = { cover:"Portada", numbers:"El tour en cifras", quiz:"Quiz", ranking:"Podio", race:"La carrera", reveal:"Revelaci\u00f3n", cards:"Tarjetas de equipo", awards:"Premios", text:"Historia libre", finale:"Cierre" };
+export const WRAPPED_TONES = { forest:"Verde", gold:"Dorado", cream:"Marfil", clay:"Terracota" };
+export const relativeScore = value => value === "E" ? 0 : /^[+-]?\d{1,2}$/.test(String(value)) ? Number(value) : null;
+export const scoreLabel = value => value === null ? "\u2014" : value === 0 ? "E" : value > 0 ? `+${value}` : String(value);
+export const wrappedNumber = value => Number(value || 0).toLocaleString("es-DO", { maximumFractionDigits:2 });
+
+export function sanitizeWrappedSource(source) {
+  return { name:String(source?.name || "Tour actual"), category:String(source?.category || "A, B y C"),
+    weeks:(source?.weeks || []).slice(0,11).map(week=>String(typeof week === "string" ? week : week.name)),
+    teams:(source?.results || source?.teams || []).slice(0,20).map(team=>({ id:String(team.id), name:String(team.name),
+      weeks:(team.weeks || []).slice(0,(source?.weeks || []).length).map(week=>({ score:relativeScore(week.score) === null ? "" : scoreLabel(relativeScore(week.score)),
+        points:Number(week.points)||0, money:Number(week.money)||0, place:Number(week.place)>0?Number(week.place):null })) })) };
+}
+
+export function wrappedRankings(source, through = source.weeks.length) {
+  const rows=source.teams.map(team=>({...team,points:team.weeks.slice(0,through).reduce((sum,w)=>sum+w.points,0),money:team.weeks.slice(0,through).reduce((sum,w)=>sum+w.money,0)}))
+    .sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name,"es"));
+  return rows.map((row,i)=>({...row,rank:rows.findIndex(other=>other.points===row.points)+1}));
+}
+
+export function wrappedStats(source) {
+  const ranking=wrappedRankings(source);
+  const teams=ranking.map(team=>{
+    const rounds=team.weeks.map((w,i)=>({...w,index:i,delta:relativeScore(w.score)})).filter(w=>w.delta!==null);
+    const average=rounds.length?rounds.reduce((sum,w)=>sum+w.delta,0)/rounds.length:null;
+    return {...team,rounds,played:rounds.length,wins:rounds.filter(w=>w.place===1).length,podiums:rounds.filter(w=>w.place!==null&&w.place<=3).length,
+      best:rounds.length?Math.min(...rounds.map(w=>w.delta)):null,average,
+      deviation:rounds.length>=2?Math.sqrt(rounds.reduce((sum,w)=>sum+(w.delta-average)**2,0)/rounds.length):null};
+  });
+  const rounds=teams.flatMap(team=>team.rounds.map(round=>({...round,teamId:team.id,name:team.name})));
+  const best=rounds.length?Math.min(...rounds.map(round=>round.delta)):null;
+  const records=rounds.filter(round=>round.delta===best);
+  const consistent=teams.filter(team=>team.deviation!==null).sort((a,b)=>a.deviation-b.deviation||b.played-a.played);
+  const mostWins=teams.length?Math.max(...teams.map(team=>team.wins)):0;
+  return {teams,rounds:rounds.length,weeks:source.weeks.length,points:teams.reduce((sum,t)=>sum+t.points,0),
+    best,records,consistent,mostWins,winners:mostWins?teams.filter(t=>t.wins===mostWins):[],
+    money:teams.reduce((sum,t)=>sum+t.money,0)};
+}
+
+export function createWrappedSlide(type, source) {
+  const stats=wrappedStats(source);
+  const leader=stats.teams[0];
+  const quizTeams=leader?[leader,...stats.teams.filter(team=>team.id!==leader.id&&team.points!==leader.points).slice(0,3)]:[];
+  const choices=quizTeams.length>=2?quizTeams.map(team=>team.name):["Sin resultados","Pendiente"];
+  const defaults={
+    cover:["TOUR HOYO 20","Una temporada para recordar.","Esto fue nuestro tour."],
+    numbers:["EN CIFRAS","Los n\u00fameros tambi\u00e9n cuentan historias.",""],
+    quiz:["ANTES DE SEGUIR","\u00bfQui\u00e9n termin\u00f3 con m\u00e1s puntos?","Elige antes de ver el resultado."],
+    ranking:["LOS PROTAGONISTAS","El podio es suyo.",""],
+    race:["SEMANA A SEMANA","Nada estaba escrito.",""],
+    reveal:["EL R\u00c9CORD","\u00bfTe acuerdas de esta ronda?",""],
+    cards:["CADA EQUIPO, UNA HISTORIA","Tambi\u00e9n dejaron su marca.",""],
+    awards:["LOS QUE SE HICIERON NOTAR","M\u00e1s que una posici\u00f3n.",""],
+    text:["UN MOMENTO DEL TOUR","Aqu\u00ed va tu historia.",""],
+    finale:["ESTO FUE HOYO 20","Nos vemos en el pr\u00f3ximo tour.",""],
+  };
+  const [kicker,title,body]=defaults[type]||defaults.text;
+  return {id:crypto.randomUUID(),type,kicker,title,body,tone:({cover:"forest",numbers:"cream",quiz:"clay",ranking:"gold",race:"forest",reveal:"cream",cards:"forest",awards:"gold",text:"clay",finale:"forest"})[type]||"forest",
+    enabled:type!=="quiz"||quizTeams.length>=2,options:type==="quiz"?choices:[],answer:0,revealText:type==="quiz"&&leader?`${leader.name} sumó ${wrappedNumber(leader.points)} puntos.`:"\u00a1Ese fue el resultado!",image:""};
+}
+
+export function createWrappedProject(source, sourceId = "current") {
+  const clean=sanitizeWrappedSource(source);
+  return {title:"Tour Hoyo 20 Wrapped",sourceId,source:clean,slides:["cover","numbers","quiz","ranking","race","reveal","cards","awards","text","finale"].map(type=>createWrappedSlide(type,clean))};
+}
+
+export function moveWrappedSlide(project, id, direction) {
+  const index=project.slides.findIndex(slide=>slide.id===id),next=index+direction;
+  if(index<0||next<0||next>=project.slides.length)return project;
+  const slides=[...project.slides];[slides[index],slides[next]]=[slides[next],slides[index]];
+  return {...project,slides};
+}

@@ -66,6 +66,7 @@ using (var scope = app.Services.CreateScope())
 app.UseCors();
 app.UseDefaultFiles();
 app.UseStaticFiles();
+TourWrapped.Map(app);
 
 app.MapGet("/api/state", async (AppDbContext db) =>
 {

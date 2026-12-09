@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import Roulette from "./Roulette";
 import ScorecardImport from "./ScorecardImport";
 import IntelligenceCenter from "./IntelligenceCenter";
@@ -9,10 +9,14 @@ const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, ""
 const API_STATE_URL = `${API_BASE_URL}/api/state`;
 const API_PRESENCE_URL = `${API_BASE_URL}/api/presence`;
 const API_AUTH_URL = `${API_BASE_URL}/api/auth/login`;
+const WrappedCreator = lazy(() => import("./WrappedCreator"));
+const WrappedPage = lazy(() => import("./WrappedPage"));
 
 export default function App() {
   const roulettePage = /\/ruleta\/?$/.test(location.pathname);
   const intelligencePage = /^\/tour-[ac]\/inteligencia\/?$/.test(location.pathname);
+  const wrappedCreatorPage = /^\/tour-[ac]\/wrapped\/crear\/?$/.test(location.pathname);
+  const wrappedPublicPage = /^\/tour-[ac]\/wrapped(?:\/[a-f0-9]+)?\/?$/.test(location.pathname);
   const [ready, setReady] = useState(false);
   const [mobileCameraSlot, setMobileCameraSlot] = useState(null);
   const [paymentsCollapsed, setPaymentsCollapsed] = useState(() => {
@@ -79,6 +83,7 @@ export default function App() {
     let cancelled = false;
 
     async function boot() {
+      if (wrappedPublicPage) { if (!cancelled) setReady(true); return; }
       const token = localStorage.getItem("tour-admin-token");
       if (token) {
         try {
@@ -109,10 +114,10 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [intelligencePage]);
+  }, [intelligencePage, wrappedPublicPage]);
 
   useEffect(() => {
-    if (!ready || booted.current || intelligencePage) return;
+    if (!ready || booted.current || intelligencePage || wrappedPublicPage) return;
     booted.current = true;
 
     const script = document.createElement("script");
@@ -120,10 +125,10 @@ export default function App() {
       const { downloadSeasonPdf } = await import("./season-pdf");
       return downloadSeasonPdf(archive);
     };
-    script.src = "/legacy-app.js?v=20261208-completed-overall";
+    script.src = "/legacy-app.js?v=20261209-wrapped";
     script.async = false;
     document.body.appendChild(script);
-  }, [ready, intelligencePage]);
+  }, [ready, intelligencePage, wrappedPublicPage]);
 
   if (!ready) {
     return (
@@ -146,10 +151,12 @@ export default function App() {
   }
 
   if (intelligencePage) return <IntelligenceCenter apiBase={API_BASE_URL} />;
+  if (wrappedPublicPage) return <Suspense fallback={<p>Cargando Wrapped...</p>}><WrappedPage apiBase={API_BASE_URL}/></Suspense>;
 
   return (
     <>
-      <main className="app-shell" hidden={roulettePage}>
+      {wrappedCreatorPage && <Suspense fallback={<p>Cargando editor...</p>}><WrappedCreator apiBase={API_BASE_URL}/></Suspense>}
+      <main className="app-shell" hidden={roulettePage || wrappedCreatorPage}>
         <header className="topbar tour-topbar">
           <div className="brand-lockup">
             <div className="brand-mark">
@@ -218,6 +225,7 @@ export default function App() {
               <div className="action-menu-list">
                 <button id="downloadWeekButton" className="menu-button" type="button" disabled={copyingReport !== null} onClick={() => copyReport("week")}>{copyingReport === "week" ? "Copiando..." : "Copiar reporte semanal"}</button>
                 <button id="downloadOverallButton" className="menu-button" type="button" disabled={copyingReport !== null} onClick={() => copyReport("overall")}>{copyingReport === "overall" ? "Copiando..." : "Copiar clasificaci\u00f3n general"}</button>
+                <a id="wrappedCreatorButton" className="menu-button" href="/tour-a/wrapped/crear">Crear Hoyo 20 Wrapped</a>
               </div>
             </details>
             <div className="session-actions">
@@ -288,7 +296,7 @@ export default function App() {
                 <p id="prizeSubtitle" className="prize-subtitle"></p>
               </div>
               <div className="placement-actions admin-only">
-                <ScorecardImport mobileCameraSlot={mobileCameraSlot} />
+                {!wrappedCreatorPage && <ScorecardImport mobileCameraSlot={mobileCameraSlot} />}
                 <button id="clearWeekButton" className="button secondary" type="button">Limpiar semana</button>
               </div>
             </div>

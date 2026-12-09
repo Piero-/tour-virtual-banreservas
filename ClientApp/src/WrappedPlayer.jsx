@@ -1,0 +1,146 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, ArrowLeft, Share2, Link, RotateCcw, Play, Pause, Check, X, FlipHorizontal } from "lucide-react";
+import { wrappedStats, wrappedRankings, wrappedNumber, scoreLabel } from "./wrapped-model.js";
+
+function Count({ value, active }) {
+  const [shown,setShown]=useState(value);
+  useEffect(()=>{
+    if(!active||matchMedia("(prefers-reduced-motion: reduce)").matches){setShown(value);return;}
+    let frame,start;const tick=time=>{start??=time;const p=Math.min(1,(time-start)/850);setShown(Math.round(value*(1-(1-p)**3)));if(p<1)frame=requestAnimationFrame(tick);};
+    frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame);
+  },[value,active]);
+  return wrappedNumber(shown);
+}
+
+function Race({ source }) {
+  const [week,setWeek]=useState(Math.max(0,source.weeks.length-1)),[playing,setPlaying]=useState(false);
+  useEffect(()=>{setWeek(Math.max(0,source.weeks.length-1));setPlaying(false);},[source]);
+  useEffect(()=>{
+    if(!playing)return;
+    const timer=setInterval(()=>setWeek(value=>{if(value>=source.weeks.length-1){setPlaying(false);return value;}return value+1;}),950);
+    return()=>clearInterval(timer);
+  },[playing,source.weeks.length]);
+  if(!source.weeks.length)return <p className="wrapped-empty">Aún no hay semanas completadas.</p>;
+  const rows=wrappedRankings(source,week+1).slice(0,5),max=Math.max(1,...rows.map(row=>row.points));
+  return <div className="wrapped-race">
+    <div className="wrapped-race-label"><strong>{source.weeks[week]}</strong><button type="button" className="wrapped-icon" aria-label={playing?"Pausar carrera":"Reproducir carrera"} title={playing?"Pausar":"Reproducir"} onClick={()=>{if(!playing)setWeek(0);setPlaying(!playing);}}>{playing?<Pause size={18}/>:<Play size={18}/>}</button></div>
+    <div className="wrapped-race-lanes">{rows.map(row=><div className="wrapped-lane" key={row.id}><div><b>{row.name}</b><strong>{wrappedNumber(row.points)}</strong></div><div className="wrapped-track"><span style={{width:`${row.points/max*100}%`}}/></div></div>)}</div>
+    <input type="range" min="0" max={source.weeks.length-1} value={week} aria-label="Semana de la carrera" onChange={event=>{setPlaying(false);setWeek(Number(event.target.value));}}/>
+  </div>;
+}
+
+function TeamCards({ stats, teamId }) {
+  const [index,setIndex]=useState(Math.max(0,stats.teams.findIndex(team=>team.id===teamId))),[flipped,setFlipped]=useState(false);
+  useEffect(()=>{setIndex(Math.max(0,stats.teams.findIndex(team=>team.id===teamId)));setFlipped(false);},[stats,teamId]);
+  const team=stats.teams[index];if(!team)return <p className="wrapped-empty">No hay equipos registrados.</p>;
+  const club=team.wins>=2?"Dominante":team.played>0&&team.played===stats.weeks?"Siempre presente":team.best!==null&&team.best<=-6?"Bajo par":team.podiums?"En el podio":"En carrera";
+  return <div className="wrapped-team-cards">
+    <button type="button" className={`wrapped-trading-card${flipped?" is-flipped":""}`} aria-label={`Girar tarjeta de ${team.name}`} onClick={()=>setFlipped(!flipped)}>
+      <span className="wrapped-card-top"><b>HOYO 20</b><FlipHorizontal size={20}/></span>
+      <span className="wrapped-card-name">{team.name}</span>
+      {!flipped?<><span className="wrapped-card-rank">{String(team.rank).padStart(2,"0")}</span><span className="wrapped-card-bottom"><strong>{wrappedNumber(team.points)} <small>PTS</small></strong><span>{club}</span></span></>
+        :<span className="wrapped-card-facts"><span>Mejor ronda <b>{scoreLabel(team.best)}</b></span><span>Rondas jugadas <b>{team.played}</b></span><span>Victorias <b>{team.wins}</b></span><span>Podios <b>{team.podiums}</b></span></span>}
+    </button>
+    <div className="wrapped-card-nav"><button type="button" className="wrapped-icon" aria-label="Equipo anterior" title="Anterior" disabled={index===0} onClick={()=>{setIndex(index-1);setFlipped(false);}}><ArrowLeft size={20}/></button><span>{index+1} / {stats.teams.length}</span><button type="button" className="wrapped-icon" aria-label="Siguiente equipo" title="Siguiente" disabled={index===stats.teams.length-1} onClick={()=>{setIndex(index+1);setFlipped(false);}}><ArrowLeft size={20} style={{transform:"rotate(180deg)"}}/></button></div>
+  </div>;
+}
+
+function AwardNames({ teams, empty }) {
+  if(!teams.length)return <strong>{empty}</strong>;
+  if(teams.length===1)return <strong>{teams[0].name}</strong>;
+  return <details className="wrapped-award-ties"><summary><strong>{teams[0].name}</strong><span>+{teams.length-1} {teams.length===2?"equipo":"equipos"}</span></summary><ul>{teams.slice(1).map(team=><li key={team.id}>{team.name}</li>)}</ul></details>;
+}
+
+function SlideBody({ slide, source, stats, active, answers, answer, revealed, reveal, teamId }) {
+  switch(slide.type){
+    case "cover": return <div className="wrapped-cover-word" aria-label="Wrapped">WRAP<br/>PED<span>20</span></div>;
+    case "numbers": return <div className="wrapped-numbers"><div><strong><Count value={stats.rounds} active={active}/></strong><span>resultados registrados</span></div><div><strong><Count value={stats.teams.length} active={active}/></strong><span>equipos</span></div><div><strong><Count value={stats.weeks} active={active}/></strong><span>semanas</span></div></div>;
+    case "quiz": {
+      const picked=answers[slide.id],done=Number.isInteger(picked),correct=picked===slide.answer;
+      return <div className="wrapped-quiz"><div className="wrapped-choices">{slide.options.map((option,i)=><button type="button" key={i} disabled={done} className={`wrapped-choice${done&&i===slide.answer?" is-correct":""}${done&&i===picked&&!correct?" is-wrong":""}`} onClick={()=>answer(slide.id,i)}><span>{String.fromCharCode(65+i)}</span><b>{option}</b>{done&&i===slide.answer?<Check size={20}/>:done&&i===picked?<X size={20}/>:null}</button>)}</div>{done&&<p className="wrapped-answer" role="status"><strong>{correct?"\u00a1Correcto!":"Casi..."}</strong> {slide.revealText} {!correct&&slide.options[slide.answer]}</p>}</div>;
+    }
+    case "ranking": return stats.rounds?<div className="wrapped-podium">{stats.teams.slice(0,3).map((team,i)=><div key={team.id} className={`wrapped-podium-team place-${i}`}><span>{String(team.rank).padStart(2,"0")}</span><div><strong>{team.name}</strong><small>{team.wins} {team.wins===1?"victoria":"victorias"}</small></div><b>{wrappedNumber(team.points)}<small>PTS</small></b></div>)}</div>:<p className="wrapped-empty">Aún no hay resultados para el podio.</p>;
+    case "race": return <Race source={source}/>;
+    case "reveal": return <div className="wrapped-reveal">{!revealed?<button type="button" className="wrapped-reveal-button" onClick={reveal}><span>?</span>Revelar récord</button>:<div className="wrapped-record" role="status"><strong>{scoreLabel(stats.best)}</strong><p>{stats.records.length?stats.records.slice(0,3).map(record=>`${record.name} \u00b7 ${source.weeks[record.index]}`).join(" / "):"Todav\u00eda no hay scores registrados."}</p>{stats.records.length>3&&<small>Y {stats.records.length-3} resultados más con ese score.</small>}</div>}</div>;
+    case "cards": return <TeamCards stats={stats} teamId={teamId}/>;
+    case "awards": return <div className="wrapped-awards">
+      <div><span>MÁS VICTORIAS</span><AwardNames teams={stats.winners} empty="Por definir"/><small>{stats.mostWins} {stats.mostWins===1?"victoria":"victorias"}</small></div>
+      <div><span>LA CONSISTENCIA</span><AwardNames teams={stats.consistent.filter(t=>Math.abs(t.deviation-stats.consistent[0].deviation)<.00001)} empty="Faltan rondas"/><small>{stats.consistent.length?"Menor variaci\u00f3n entre scores registrados":"Se necesitan al menos dos scores por equipo"}</small></div>
+    </div>;
+    case "text": return slide.image?<img className="wrapped-story-photo" src={slide.image} alt={slide.title}/>:<div className="wrapped-editorial-mark" aria-hidden="true">20<span>HOYO</span></div>;
+    case "finale": return <div className="wrapped-finale"><span>TOUR HOYO 20</span><strong>{stats.teams.length}<small>equipos</small></strong><div><b>{stats.weeks}</b> semanas <span>·</span> <b>{stats.rounds}</b> resultados</div><img src="/assets/pnglogo.png" alt="Hoyo 20"/></div>;
+    default:return null;
+  }
+}
+
+async function captureSlide(element) {
+  await document.fonts?.ready;
+  await Promise.all([...element.querySelectorAll("img")].map(img=>img.decode().catch(()=>{})));
+  const {default:html2canvas}=await import("html2canvas");
+  const canvas=await html2canvas(element,{scale:2,backgroundColor:null,useCORS:true,logging:false,ignoreElements:el=>el.hasAttribute("data-no-capture")});
+  return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("No se pudo crear la imagen.")),"image/png"));
+}
+
+export default function WrappedPlayer({ project, preview=false, selectedId, onVisible, publicationId, shareUrl, teamId="" }) {
+  const slides=useMemo(()=>project.slides.filter(slide=>preview||slide.enabled),[project.slides,preview]);
+  const stats=useMemo(()=>wrappedStats(project.source),[project.source]);
+  const root=useRef(null),sections=useRef(new Map()),activeRef=useRef(null);
+  const [active,setActive]=useState(0),[answers,setAnswers]=useState({}),[reveals,setReveals]=useState({}),[notice,setNotice]=useState(""),[sharing,setSharing]=useState(false);
+  useEffect(()=>{
+    if(!publicationId)return;
+    try{const saved=JSON.parse(sessionStorage.getItem(`wrapped-answers:${publicationId}`)||"{}");setAnswers(saved);}catch{/* Start a fresh local quiz. */}
+  },[publicationId]);
+  const answer=(id,value)=>setAnswers(old=>{
+    if(Number.isInteger(old[id]))return old;const next={...old,[id]:value};
+    if(publicationId)try{sessionStorage.setItem(`wrapped-answers:${publicationId}`,JSON.stringify(next));}catch{/* Session-only state remains usable. */}
+    return next;
+  });
+  useEffect(()=>{
+    const observer=new IntersectionObserver(entries=>{
+      const visible=entries.filter(entry=>entry.isIntersecting).sort((a,b)=>b.intersectionRatio-a.intersectionRatio)[0];
+      if(!visible)return;const id=visible.target.dataset.slideId,index=slides.findIndex(slide=>slide.id===id);
+      activeRef.current=id;setActive(Math.max(0,index));onVisible?.(id);
+    },{root:root.current,threshold:[.6,.8]});
+    sections.current.forEach(el=>observer.observe(el));
+    return()=>observer.disconnect();
+  },[slides,onVisible]);
+  const go=index=>{
+    const slide=slides[Math.max(0,Math.min(slides.length-1,index))],el=slide&&sections.current.get(slide.id);
+    if(el)root.current.scrollTo({top:el.offsetTop,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+  };
+  useEffect(()=>{if(selectedId&&selectedId!==activeRef.current){const i=slides.findIndex(slide=>slide.id===selectedId);if(i>=0)go(i);}},[selectedId,slides]);
+  useEffect(()=>{if(!preview)root.current?.focus({preventScroll:true});},[preview]);
+  useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>setNotice(""),3500);return()=>clearTimeout(timer);},[notice]);
+  function copyImage(){
+    if(sharing)return;const element=sections.current.get(slides[active]?.id);if(!element)return;
+    setSharing(true);const image=captureSlide(element);image.catch(()=>{});
+    if(navigator.clipboard?.write&&globalThis.ClipboardItem){
+      try{navigator.clipboard.write([new ClipboardItem({"image/png":image})]).then(()=>setNotice("Slide copiado")).catch(()=>setNotice("No se pudo copiar. Revisa el permiso del portapapeles.")).finally(()=>setSharing(false));}
+      catch{setSharing(false);setNotice("Este navegador no permite copiar im\u00e1genes.");}
+    }else image.then(blob=>{const url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="hoyo-20-wrapped.png";link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);setNotice("Imagen descargada");}).catch(()=>setNotice("No se pudo crear la imagen.")).finally(()=>setSharing(false));
+  }
+  async function copyLink(){try{await navigator.clipboard.writeText(`${shareUrl}#${slides[active]?.id||""}`);setNotice("Enlace copiado");}catch{setNotice("No se pudo copiar el enlace.");}}
+  const reset=()=>{setAnswers({});setReveals({});if(publicationId)try{sessionStorage.removeItem(`wrapped-answers:${publicationId}`);}catch{}go(0);};
+  return <div className={`wrapped-player${preview?" is-preview":""}`}>
+    <div className="wrapped-player-tools"><span>{String(active+1).padStart(2,"0")} / {String(slides.length).padStart(2,"0")}</span><div>
+      <button type="button" className="wrapped-icon" title="Reiniciar recorrido" aria-label="Reiniciar recorrido" onClick={reset}><RotateCcw size={18}/></button>
+      {shareUrl&&<button type="button" className="wrapped-icon" title="Copiar enlace" aria-label="Copiar enlace del Wrapped" onClick={copyLink}><Link size={18}/></button>}
+      <button type="button" className="wrapped-icon" disabled={sharing} title="Copiar slide como imagen" aria-label="Copiar slide como imagen" onClick={copyImage}><Share2 size={18}/></button>
+    </div></div>
+    <div ref={root} className="wrapped-feed" tabIndex={0} aria-label="Tour Hoyo 20 Wrapped" onKeyDown={event=>{
+      if(event.target.matches("input,textarea,select")||event.target.isContentEditable)return;
+      if(event.key==="ArrowDown"||event.key==="PageDown"){event.preventDefault();go(active+1);}else if(event.key==="ArrowUp"||event.key==="PageUp"){event.preventDefault();go(active-1);}
+    }}>
+      {slides.map((slide,index)=><section key={slide.id} ref={el=>{if(el)sections.current.set(slide.id,el);else sections.current.delete(slide.id);}} data-slide-id={slide.id} className={`wrapped-slide tone-${slide.tone} type-${slide.type}${active===index?" is-active":""}`} aria-labelledby={`wrapped-title-${slide.id}`}>
+        <div className="wrapped-slide-brand"><img src="/assets/pnglogo.png" alt="Hoyo 20"/><span>TOUR<br/><b>WRAPPED</b></span><small>{preview&&!slide.enabled?"OCULTO":project.source.category}</small></div>
+        <div className="wrapped-slide-main"><p className="wrapped-kicker">{slide.kicker}</p><h2 id={`wrapped-title-${slide.id}`} className={`wrapped-title${slide.title.length>60?" is-long":""}`}>{slide.title}</h2>
+          {slide.body&&<p className="wrapped-body">{slide.body}</p>}
+          <SlideBody slide={slide} source={project.source} stats={stats} active={active===index} answers={answers} answer={answer} revealed={reveals[slide.id]} reveal={()=>setReveals(old=>({...old,[slide.id]:true}))} teamId={teamId}/>
+        </div>
+        <div className="wrapped-slide-footer"><span>{project.source.name}</span><span>HOYO 20</span></div>
+      </section>)}
+    </div>
+    <div className="wrapped-player-nav"><button type="button" className="wrapped-icon" aria-label="Slide anterior" title="Anterior" disabled={active===0} onClick={()=>go(active-1)}><ArrowUp size={18}/></button><div className="wrapped-progress" aria-label={`Slide ${active+1} de ${slides.length}`}>{slides.map((slide,index)=><button key={slide.id} type="button" className={index===active?"is-active":""} aria-label={`Ir al slide ${index+1}`} title={`Slide ${index+1}`} aria-current={index===active?"step":undefined} onClick={()=>go(index)}/>)}</div><button type="button" className="wrapped-icon" aria-label="Siguiente slide" title="Siguiente" disabled={active===slides.length-1} onClick={()=>go(active+1)}><ArrowDown size={18}/></button></div>
+    {notice&&<div className="wrapped-toast" role="status">{notice}</div>}
+  </div>;
+}
