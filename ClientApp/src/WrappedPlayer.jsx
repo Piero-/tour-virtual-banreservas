@@ -12,20 +12,25 @@ function Count({ value, active }) {
   return wrappedNumber(shown);
 }
 
-function Race({ source }) {
+function Race({ source, active, slideId }) {
   const [week,setWeek]=useState(Math.max(0,source.weeks.length-1)),[playing,setPlaying]=useState(false);
   useEffect(()=>{setWeek(Math.max(0,source.weeks.length-1));setPlaying(false);},[source]);
+  useEffect(()=>{if(!active)setPlaying(false);},[active]);
   useEffect(()=>{
     if(!playing)return;
     const timer=setInterval(()=>setWeek(value=>{if(value>=source.weeks.length-1){setPlaying(false);return value;}return value+1;}),950);
     return()=>clearInterval(timer);
   },[playing,source.weeks.length]);
   if(!source.weeks.length)return <p className="wrapped-empty">Aún no hay semanas completadas.</p>;
-  const rows=wrappedRankings(source,week+1).slice(0,5),max=Math.max(1,...rows.map(row=>row.points));
+  const selectedWeek=Math.min(week,source.weeks.length-1),weekLabel=`Semana ${selectedWeek+1}`,name=source.weeks[selectedWeek];
+  const rows=wrappedRankings(source,selectedWeek+1).slice(0,5),max=Math.max(1,...rows.map(row=>row.points));
   return <div className="wrapped-race">
-    <div className="wrapped-race-label"><strong>{source.weeks[week]}</strong><button type="button" className="wrapped-icon" aria-label={playing?"Pausar carrera":"Reproducir carrera"} title={playing?"Pausar":"Reproducir"} onClick={()=>{if(!playing)setWeek(0);setPlaying(!playing);}}>{playing?<Pause size={18}/>:<Play size={18}/>}</button></div>
+    <div className="wrapped-race-label"><strong>Puntos acumulados</strong><button type="button" className="wrapped-icon" aria-label={playing?"Pausar carrera":"Reproducir carrera"} title={playing?"Pausar":"Reproducir"} onClick={()=>{if(!playing)setWeek(0);setPlaying(!playing);}}>{playing?<Pause size={18}/>:<Play size={18}/>}</button></div>
     <div className="wrapped-race-lanes">{rows.map(row=><div className="wrapped-lane" key={row.id}><div><b>{row.name}</b><strong>{wrappedNumber(row.points)}</strong></div><div className="wrapped-track"><span style={{width:`${row.points/max*100}%`}}/></div></div>)}</div>
-    <input type="range" min="0" max={source.weeks.length-1} value={week} aria-label="Semana de la carrera" onChange={event=>{setPlaying(false);setWeek(Number(event.target.value));}}/>
+    <div className="wrapped-race-controls"><div className="wrapped-race-selection"><output id={`race-week-${slideId}`} aria-live={playing?"off":"polite"}><strong>{weekLabel}</strong>{name!==weekLabel&&<small>{name}</small>}</output><span>{selectedWeek+1} / {source.weeks.length}</span></div>
+      <input type="range" min="0" max={source.weeks.length-1} value={selectedWeek} disabled={source.weeks.length===1} aria-label="Semana de la carrera" aria-describedby={`race-week-${slideId}`} aria-valuetext={`${weekLabel}${name!==weekLabel?` · ${name}`:""}, de ${source.weeks.length}`} onChange={event=>{setPlaying(false);setWeek(Number(event.target.value));}}/>
+      <div className="wrapped-race-endpoints" aria-hidden="true"><span>1</span><span>{source.weeks.length}</span></div>
+    </div>
   </div>;
 }
 
@@ -68,7 +73,7 @@ function SlideBody({ slide, source, stats, active, answers, answer, revealed, re
       return <div className="wrapped-quiz"><div className="wrapped-choices">{slide.options.map((option,i)=><button type="button" key={i} disabled={done} className={`wrapped-choice${done&&i===slide.answer?" is-correct":""}${done&&i===picked&&!correct?" is-wrong":""}`} onClick={()=>answer(slide.id,i)}><span>{String.fromCharCode(65+i)}</span><b>{option}</b>{done&&i===slide.answer?<Check size={20}/>:done&&i===picked?<X size={20}/>:null}</button>)}</div>{done&&<p className="wrapped-answer" role="status"><strong>{correct?"\u00a1Correcto!":"Casi..."}</strong> {slide.revealText} {!correct&&slide.options[slide.answer]}</p>}</div>;
     }
     case "ranking": return stats.rounds?<div className="wrapped-podium">{stats.teams.slice(0,3).map((team,i)=><div key={team.id} className={`wrapped-podium-team place-${i}`}><span>{String(team.rank).padStart(2,"0")}</span><div><strong>{team.name}</strong><small>{team.wins} {team.wins===1?"victoria":"victorias"}</small></div><b>{wrappedNumber(team.points)}<small>PTS</small></b></div>)}</div>:<p className="wrapped-empty">Aún no hay resultados para el podio.</p>;
-    case "race": return <Race source={source}/>;
+    case "race": return <Race source={source} active={active} slideId={slide.id}/>;
     case "reveal": return <div className="wrapped-reveal">{!revealed?<button type="button" className="wrapped-reveal-button" onClick={reveal}><span>?</span>Revelar récord</button>:<div className="wrapped-record" role="status"><strong>{scoreLabel(stats.best)}</strong><p>{stats.records.length?stats.records.slice(0,3).map(record=>`${record.name} \u00b7 ${source.weeks[record.index]}`).join(" / "):"Todav\u00eda no hay scores registrados."}</p>{stats.records.length>3&&<small>Y {stats.records.length-3} resultados más con ese score.</small>}</div>}</div>;
     case "cards": return <TeamCards stats={stats} teamId={teamId}/>;
     case "awards": return <div className="wrapped-awards">
