@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {createWrappedProject,createWrappedSlide,moveWrappedSlide,relativeScore,sanitizeWrappedSource,wrappedRankings,wrappedStats} from './src/wrapped-model.js';
+import {createWrappedProject,createWrappedSlide,moveWrappedSlide,relativeScore,sanitizeWrappedSource,wrappedRankings,wrappedStats,wrappedTypography} from './src/wrapped-model.js';
 const source={id:'current',name:'Tour',category:'A',weeks:['S1','S2'],private:'secret',results:[
   {id:'a',name:'Las Estrellas Michelin',members:['private'],weeks:[{score:'-7',points:500,money:3000,place:1},{score:'E',points:200,money:0,place:4}]},
   {id:'b',name:'Brea',weeks:[{score:'-4',points:200,money:0,place:4},{score:'-7',points:500,money:3000,place:1}]},
   {id:'c',name:'Salva',weeks:[{score:'',points:0,money:0,place:null},{score:'-2',points:375,money:1800,place:2}]}]};
 test('Scores distinguish unplayed from even par',()=>{assert.equal(relativeScore(''),null);assert.equal(relativeScore('E'),0);assert.equal(relativeScore('-7'),-7);assert.equal(relativeScore('oops'),null);});
+test('Typography preserves old slides and bounds each independently editable size',()=>{assert.deepEqual(wrappedTypography({}),{title:100,body:100,kicker:100,data:100});assert.deepEqual(wrappedTypography({typography:{title:145,body:0,kicker:999,data:'huge'}}),{title:145,body:50,kicker:180,data:100});});
 test('Snapshot excludes members, payments and private fields',()=>{const clean=sanitizeWrappedSource(source);assert.equal(clean.private,undefined);assert.equal(clean.teams[0].members,undefined);assert.equal(clean.teams[0].weeks[0].paid,undefined);});
 test('Ranking preserves shared points and historical cutoff',()=>{const clean=sanitizeWrappedSource(source);assert.deepEqual(wrappedRankings(clean).map(t=>t.rank),[1,1,3]);assert.equal(wrappedRankings(clean,1)[0].id,'a');});
 test('Real rounds, records, wins and consistency',()=>{const stats=wrappedStats(sanitizeWrappedSource(source));assert.equal(stats.rounds,5);assert.equal(stats.best,-7);assert.equal(stats.records.length,2);assert.equal(stats.winners.length,2);assert.equal(stats.consistent.length,2);assert.equal(stats.teams.find(t=>t.id==='c').played,1);});

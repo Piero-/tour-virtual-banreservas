@@ -1,5 +1,12 @@
 export const WRAPPED_TYPES = { cover:"Portada", numbers:"El tour en cifras", quiz:"Quiz", ranking:"Podio", race:"La carrera", reveal:"Revelaci\u00f3n", cards:"Tarjetas de equipo", awards:"Premios", text:"Historia libre", finale:"Cierre" };
 export const WRAPPED_TONES = { forest:"Verde", gold:"Dorado", cream:"Marfil", clay:"Terracota" };
+export const WRAPPED_FONT_ROLES = { title:"Título", body:"Texto", kicker:"Antetítulo", data:"Cifras y nombres" };
+export function wrappedTypography(slide) {
+  return Object.fromEntries(Object.keys(WRAPPED_FONT_ROLES).map(role=>{
+    const value=slide.typography?.[role];
+    return [role,typeof value==="number"&&Number.isFinite(value)?Math.min(180,Math.max(50,value)):100];
+  }));
+}
 export const relativeScore = value => value === "E" ? 0 : /^[+-]?\d{1,2}$/.test(String(value)) ? Number(value) : null;
 export const scoreLabel = value => value === null ? "\u2014" : value === 0 ? "E" : value > 0 ? `+${value}` : String(value);
 export const wrappedNumber = value => Number(value || 0).toLocaleString("es-DO", { maximumFractionDigits:2 });

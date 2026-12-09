@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowLeft, Share2, Link, RotateCcw, Play, Pause, Check, X, FlipHorizontal } from "lucide-react";
-import { wrappedStats, wrappedRankings, wrappedNumber, scoreLabel } from "./wrapped-model.js";
+import { wrappedStats, wrappedRankings, wrappedNumber, scoreLabel, wrappedTypography } from "./wrapped-model.js";
 
 function Count({ value, active }) {
   const [shown,setShown]=useState(value);
@@ -131,7 +131,7 @@ export default function WrappedPlayer({ project, preview=false, selectedId, onVi
       if(event.target.matches("input,textarea,select")||event.target.isContentEditable)return;
       if(event.key==="ArrowDown"||event.key==="PageDown"){event.preventDefault();go(active+1);}else if(event.key==="ArrowUp"||event.key==="PageUp"){event.preventDefault();go(active-1);}
     }}>
-      {slides.map((slide,index)=><section key={slide.id} ref={el=>{if(el)sections.current.set(slide.id,el);else sections.current.delete(slide.id);}} data-slide-id={slide.id} className={`wrapped-slide tone-${slide.tone} type-${slide.type}${active===index?" is-active":""}`} aria-labelledby={`wrapped-title-${slide.id}`}>
+      {slides.map((slide,index)=><section key={slide.id} ref={el=>{if(el)sections.current.set(slide.id,el);else sections.current.delete(slide.id);}} data-slide-id={slide.id} style={Object.fromEntries(Object.entries(wrappedTypography(slide)).map(([role,value])=>[`--wrapped-${role}-scale`,value/100]))} className={`wrapped-slide tone-${slide.tone} type-${slide.type}${active===index?" is-active":""}`} aria-labelledby={`wrapped-title-${slide.id}`}>
         <div className="wrapped-slide-brand"><img src="/assets/pnglogo.png" alt="Hoyo 20"/><span>TOUR<br/><b>WRAPPED</b></span><small>{preview&&!slide.enabled?"OCULTO":project.source.category}</small></div>
         <div className="wrapped-slide-main"><p className="wrapped-kicker">{slide.kicker}</p><h2 id={`wrapped-title-${slide.id}`} className={`wrapped-title${slide.title.length>60?" is-long":""}`}>{slide.title}</h2>
           {slide.body&&<p className="wrapped-body">{slide.body}</p>}
