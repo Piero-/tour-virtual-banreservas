@@ -13,7 +13,7 @@ export function visibleWrappedHoleMetrics(stats) {
   });
 }
 export const WRAPPED_TONES = { forest:"Verde", gold:"Dorado", cream:"Marfil", clay:"Terracota" };
-export const WRAPPED_FONT_ROLES = { title:"Título", body:"Texto", kicker:"Antetítulo", data:"Cifras y nombres" };
+export const WRAPPED_FONT_ROLES = { title:"Título", body:"Texto", kicker:"Antetítulo", data:"Cifras", teams:"Nombres de equipos" };
 export function wrappedTypography(slide) {
   return Object.fromEntries(Object.keys(WRAPPED_FONT_ROLES).map(role=>{
     const value=slide.typography?.[role];

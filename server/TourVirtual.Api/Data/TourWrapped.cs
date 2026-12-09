@@ -100,7 +100,7 @@ public static class TourWrapped
             }
             if (slide?["typography"] is not null and not JsonObject) throw new InvalidDataException("Los tamaños de letra no son válidos.");
             var typography = new JsonObject();
-            foreach (var role in new[] { "title", "body", "kicker", "data" })
+            foreach (var role in new[] { "title", "body", "kicker", "data", "teams" })
                 typography[role] = Number(slide?["typography"]?[role] ?? JsonValue.Create(100), 50, 180);
             cleanSlides.Add(new JsonObject { ["id"] = id, ["type"] = type, ["tone"] = tone, ["enabled"] = Flag(slide?["enabled"]), ["typography"] = typography,
                 ["kicker"] = Text(slide?["kicker"], 80), ["title"] = Text(slide?["title"], 120), ["body"] = Text(slide?["body"], 360),
