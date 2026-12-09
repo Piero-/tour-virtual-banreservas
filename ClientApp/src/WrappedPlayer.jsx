@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowLeft, Share2, Link, RotateCcw, Play, Pause, Check, X, FlipHorizontal } from "lucide-react";
-import { wrappedStats, wrappedRankings, wrappedNumber, scoreLabel, wrappedTypography } from "./wrapped-model.js";
+import { wrappedStats, wrappedRankings, wrappedNumber, scoreLabel, wrappedTypography, wrappedStoryLines } from "./wrapped-model.js";
 
 function Count({ value, active }) {
   const [shown,setShown]=useState(value);
@@ -68,6 +68,9 @@ function SlideBody({ slide, source, stats, active, answers, answer, revealed, re
       <div><span>LA CONSISTENCIA</span><AwardNames teams={stats.consistent.filter(t=>Math.abs(t.deviation-stats.consistent[0].deviation)<.00001)} empty="Faltan rondas"/><small>{stats.consistent.length?"Menor variaci\u00f3n entre scores registrados":"Se necesitan al menos dos scores por equipo"}</small></div>
     </div>;
     case "text": return slide.image?<img className="wrapped-story-photo" src={slide.image} alt={slide.title}/>:<div className="wrapped-editorial-mark" aria-hidden="true">20<span>HOYO</span></div>;
+    case "story-impact": return <div className="wrapped-impact-signature" aria-hidden="true"><span>HOYO</span><b>20</b></div>;
+    case "story-photo": return null;
+    case "story-sequence": return <div className="wrapped-story-sequence">{wrappedStoryLines(slide.body).map((line,i)=><div className="wrapped-story-beat" key={i} style={{"--beat-delay":`${Math.min(i,8)*180+150}ms`}}><span aria-hidden="true">{String(i+1).padStart(2,"0")}</span><p>{line}</p></div>)}</div>;
     case "finale": return <div className="wrapped-finale"><span>TOUR HOYO 20</span><strong>{stats.teams.length}<small>equipos</small></strong><div><b>{stats.weeks}</b> semanas <span>·</span> <b>{stats.rounds}</b> resultados</div><img src="/assets/pnglogo.png" alt="Hoyo 20"/></div>;
     default:return null;
   }
@@ -77,7 +80,7 @@ async function captureSlide(element) {
   await document.fonts?.ready;
   await Promise.all([...element.querySelectorAll("img")].map(img=>img.decode().catch(()=>{})));
   const {default:html2canvas}=await import("html2canvas");
-  const canvas=await html2canvas(element,{scale:2,backgroundColor:null,useCORS:true,logging:false,ignoreElements:el=>el.hasAttribute("data-no-capture")});
+  const canvas=await html2canvas(element,{scale:2,backgroundColor:null,useCORS:true,logging:false,ignoreElements:el=>el.hasAttribute("data-no-capture"),onclone:doc=>{const style=doc.createElement("style");style.textContent=".wrapped-slide *{animation:none!important;transition:none!important}";doc.head.appendChild(style);}});
   return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("No se pudo crear la imagen.")),"image/png"));
 }
 
@@ -132,9 +135,10 @@ export default function WrappedPlayer({ project, preview=false, selectedId, onVi
       if(event.key==="ArrowDown"||event.key==="PageDown"){event.preventDefault();go(active+1);}else if(event.key==="ArrowUp"||event.key==="PageUp"){event.preventDefault();go(active-1);}
     }}>
       {slides.map((slide,index)=><section key={slide.id} ref={el=>{if(el)sections.current.set(slide.id,el);else sections.current.delete(slide.id);}} data-slide-id={slide.id} style={Object.fromEntries(Object.entries(wrappedTypography(slide)).map(([role,value])=>[`--wrapped-${role}-scale`,value/100]))} className={`wrapped-slide tone-${slide.tone} type-${slide.type}${active===index?" is-active":""}`} aria-labelledby={`wrapped-title-${slide.id}`}>
+        {slide.type==="story-photo"&&<div className={`wrapped-photo-backdrop${slide.image?"":" is-empty"}`} aria-hidden="true"><img src={slide.image||"/assets/pnglogo.png"} alt=""/></div>}
         <div className="wrapped-slide-brand"><img src="/assets/pnglogo.png" alt="Hoyo 20"/><span>TOUR<br/><b>WRAPPED</b></span><small>{preview&&!slide.enabled?"OCULTO":project.source.category}</small></div>
-        <div className="wrapped-slide-main"><p className="wrapped-kicker">{slide.kicker}</p><h2 id={`wrapped-title-${slide.id}`} className={`wrapped-title${slide.title.length>60?" is-long":""}`}>{slide.title}</h2>
-          {slide.body&&<p className="wrapped-body">{slide.body}</p>}
+        <div className="wrapped-slide-main"><p className="wrapped-kicker">{slide.kicker}</p><h2 id={`wrapped-title-${slide.id}`} className={`wrapped-title${slide.title.length>60?" is-long":""}`}>{slide.type==="story-impact"?slide.title.split(/\s+/).filter(Boolean).map((word,i)=><span className="wrapped-impact-word" style={{"--word-delay":`${Math.min(i,10)*65}ms`}} key={i}>{word}{" "}</span>):slide.title}</h2>
+          {slide.body&&slide.type!=="story-sequence"&&<p className="wrapped-body">{slide.body}</p>}
           <SlideBody slide={slide} source={project.source} stats={stats} active={active===index} answers={answers} answer={answer} revealed={reveals[slide.id]} reveal={()=>setReveals(old=>({...old,[slide.id]:true}))} teamId={teamId}/>
         </div>
         <div className="wrapped-slide-footer"><span>{project.source.name}</span><span>HOYO 20</span></div>

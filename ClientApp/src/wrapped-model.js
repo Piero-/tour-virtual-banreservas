@@ -1,4 +1,7 @@
 export const WRAPPED_TYPES = { cover:"Portada", numbers:"El tour en cifras", quiz:"Quiz", ranking:"Podio", race:"La carrera", reveal:"Revelaci\u00f3n", cards:"Tarjetas de equipo", awards:"Premios", text:"Historia libre", finale:"Cierre" };
+export const WRAPPED_STORY_TYPES = {text:"Clásica","story-impact":"Impacto tipográfico","story-photo":"Foto inmersiva","story-sequence":"Historia en tres tiempos"};
+Object.entries(WRAPPED_STORY_TYPES).filter(([type])=>type!=="text").forEach(([type,label])=>{WRAPPED_TYPES[type]=`Historia · ${label}`;});
+export const wrappedStoryLines = text => String(text||"").split(/\n+/).map(line=>line.trim()).filter(Boolean);
 export const WRAPPED_TONES = { forest:"Verde", gold:"Dorado", cream:"Marfil", clay:"Terracota" };
 export const WRAPPED_FONT_ROLES = { title:"Título", body:"Texto", kicker:"Antetítulo", data:"Cifras y nombres" };
 export function wrappedTypography(slide) {
@@ -59,10 +62,13 @@ export function createWrappedSlide(type, source) {
     cards:["CADA EQUIPO, UNA HISTORIA","Tambi\u00e9n dejaron su marca.",""],
     awards:["LOS QUE SE HICIERON NOTAR","M\u00e1s que una posici\u00f3n.",""],
     text:["UN MOMENTO DEL TOUR","Aqu\u00ed va tu historia.",""],
+    "story-impact":["ESTO MERECE CONTARSE","Hubo un antes. Y un después.","Escribe ese momento que cambió el tour."],
+    "story-photo":["FUERA DEL SCORE","Esta imagen lo dice todo.","Los momentos que también cuentan."],
+    "story-sequence":["ASÍ LO VIVIMOS","Una historia en tres tiempos.","Todo empezó con una idea.\nDespués llegó el momento.\nY el resto ya es historia."],
     finale:["ESTO FUE HOYO 20","Nos vemos en el pr\u00f3ximo tour.",""],
   };
   const [kicker,title,body]=defaults[type]||defaults.text;
-  return {id:crypto.randomUUID(),type,kicker,title,body,tone:({cover:"forest",numbers:"cream",quiz:"clay",ranking:"gold",race:"forest",reveal:"cream",cards:"forest",awards:"gold",text:"clay",finale:"forest"})[type]||"forest",
+  return {id:crypto.randomUUID(),type,kicker,title,body,tone:({cover:"forest",numbers:"cream",quiz:"clay",ranking:"gold",race:"forest",reveal:"cream",cards:"forest",awards:"gold",text:"clay","story-impact":"gold","story-photo":"forest","story-sequence":"cream",finale:"forest"})[type]||"forest",
     enabled:type!=="quiz"||quizTeams.length>=2,options:type==="quiz"?choices:[],answer:0,revealText:type==="quiz"&&leader?`${leader.name} sumó ${wrappedNumber(leader.points)} puntos.`:"\u00a1Ese fue el resultado!",image:""};
 }
 

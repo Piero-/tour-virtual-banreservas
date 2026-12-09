@@ -24,4 +24,10 @@ Check(restored["slides"]![0]!["typography"]!["title"]!.GetValue<double>()==145);
 Check(restored["slides"]![0]!["typography"]!["body"]!.GetValue<double>()==85);
 sized["slides"]![0]!["typography"]!["title"]=900;Reject(sized);
 sized["slides"]![0]!["typography"]="invalid";Reject(sized);
-Console.WriteLine("Wrapped validation: 15 checks passed.");
+foreach(var type in new[]{"story-impact","story-photo","story-sequence"}){
+ var story=project.DeepClone().AsObject();story["slides"]![0]!["type"]=type;story["slides"]![0]!["body"]="Uno.\nDos.\nTres.";
+ var normalized=TourWrapped.Normalize(JsonNode.Parse(TourWrapped.Normalize(story).ToJsonString()));
+ Check(normalized["slides"]![0]!["type"]!.GetValue<string>()==type);
+ Check(normalized["slides"]![0]!["body"]!.GetValue<string>()=="Uno.\nDos.\nTres.");
+}
+Console.WriteLine("Wrapped validation: 21 checks passed.");
