@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import WrappedPlayer from "./WrappedPlayer";
 import WrappedLoading from "./WrappedLoading";
+import {trackWrappedPresence} from "./wrapped-presence.js";
 import { consolidateWrappedHoleSlides } from "./wrapped-model.js";
 import "./wrapped.css";
 
@@ -10,6 +11,7 @@ export default function WrappedPage({ apiBase="" }) {
   const id=location.pathname.split("/")[3]||"";
   const [data,setData]=useState(null),[error,setError]=useState("");
   useEffect(()=>{if(data)document.title=`Tour Hoyo 20 WRAPPED · ${data.project.source.name}`;},[data]);
+  useEffect(()=>{if(data?.id)return trackWrappedPresence(`${apiBase}/api/wrapped/${category}/view/${data.id}/presence`);},[apiBase,category,data?.id]);
   useEffect(()=>{
     const controller=new AbortController();
     fetch(`${apiBase}/api/wrapped/${category}/view/${id}`,{signal:controller.signal}).then(async response=>{

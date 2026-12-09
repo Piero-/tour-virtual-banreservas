@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using TourVirtual.Api.Models;
 
@@ -7,6 +8,9 @@ namespace TourVirtual.Api.Data;
 
 public static class TourWrapped
 {
+    private sealed record Viewer(string Browser, DateTimeOffset Seen);
+    private static readonly ConcurrentDictionary<(string Category, string Publication, string Session), Viewer> Viewers = new();
+    private static void PruneViewers() { var cutoff=DateTimeOffset.UtcNow.AddSeconds(-45);foreach(var item in Viewers)if(item.Value.Seen<cutoff)Viewers.TryRemove(item.Key,out _); }
     private static readonly HashSet<string> Types = ["cover", "numbers", "quiz", "ranking", "race", "reveal", "cards", "awards", "text", "story-impact", "story-photo", "story-sequence", "hole-stats", "eagles", "birdies", "aces", "pars", "doubles", "triples", "money", "finale"];
     private static readonly HashSet<string> Tones = ["forest", "gold", "cream", "clay"];
 
@@ -195,6 +199,27 @@ public static class TourWrapped
             var row = await db.AppStates.AsNoTracking().SingleOrDefaultAsync(r => r.Key == "wrapped-live:" + category);
             var doc = row is null ? null : JsonNode.Parse(row.Json);
             return doc is null || id is not null && doc["id"]?.GetValue<string>() != id ? Results.NotFound() : Results.Json(doc);
+        });
+        group.MapPost("/view/{id}/presence", async (string category, string id, HttpContext http, AppDbContext db) =>
+        {
+            var body=await ReadBody(http);
+            var session=Text(body["sessionId"],36);var browser=Text(body["viewerId"],36);
+            if(!Guid.TryParse(session,out _)||!Guid.TryParse(browser,out _))return Results.BadRequest();
+            PruneViewers();var key=(category,id,session);
+            if(!Flag(body["active"])) { Viewers.TryRemove(key,out _);return Results.NoContent(); }
+            var row=await db.AppStates.AsNoTracking().SingleOrDefaultAsync(r=>r.Key=="wrapped-live:"+category);
+            if(row is null||JsonNode.Parse(row.Json)?["id"]?.GetValue<string>()!=id)return Results.NotFound();
+            Viewers[key]=new Viewer(browser,DateTimeOffset.UtcNow);
+            return Results.NoContent();
+        });
+        group.MapGet("/audience", async (string category, HttpContext http, AppDbContext db) =>
+        {
+            if(await UserAuth.Current(http,db) is null)return Results.Unauthorized();
+            PruneViewers();
+            var row=await db.AppStates.AsNoTracking().SingleOrDefaultAsync(r=>r.Key=="wrapped-live:"+category);
+            var id=row is null?null:JsonNode.Parse(row.Json)?["id"]?.GetValue<string>();
+            var count=id is null?0:Viewers.Where(item=>item.Key.Category==category&&item.Key.Publication==id).Select(item=>item.Value.Browser).Distinct().Count();
+            return Results.Ok(new { count });
         });
     }
 
