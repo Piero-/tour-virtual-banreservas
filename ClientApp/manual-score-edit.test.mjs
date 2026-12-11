@@ -19,7 +19,7 @@ function editor() {
   let saves = 0;
   const context = vm.createContext({
     document: { body, createElement: tag => new Element(tag) }, requireAdmin: () => true,
-    getTeam: () => ({ name: "OCR team" }), pruneScoreTiebreaks() {}, syncPlacementsFromScores() {},
+    getTeam: () => ({ name: "OCR team" }), getFinalFrontCut:()=>null, pruneScoreTiebreaks() {}, syncPlacementsFromScores() {},
     renderPool() {}, renderPlacements() {}, renderStandings() {}, renderReport() {}, saveState: () => saves++,
   });
   const options = source.indexOf("const HOLE_OPTIONS =");

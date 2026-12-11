@@ -3,6 +3,7 @@ import Roulette from "./Roulette";
 import ScorecardImport from "./ScorecardImport";
 import IntelligenceCenter from "./IntelligenceCenter";
 import HoleRegister from "./HoleRegister";
+import FinalPairings from "./FinalPairings";
 import WrappedLoading from "./WrappedLoading";
 import { rememberDetails } from "./remember-details";
 import { copySocialReportImage } from "./report-clipboard.js";
@@ -127,7 +128,7 @@ export default function App() {
       const { downloadSeasonPdf } = await import("./season-pdf");
       return downloadSeasonPdf(archive);
     };
-    script.src = "/legacy-app.js?v=20261209-complete-hole-register";
+    script.src = "/legacy-app.js?v=20261211-final-front-cut";
     script.async = false;
     document.body.appendChild(script);
   }, [ready, intelligencePage, wrappedPublicPage]);
@@ -300,6 +301,7 @@ export default function App() {
               </div>
               <div className="placement-actions admin-only">
                 {!wrappedCreatorPage && <ScorecardImport mobileCameraSlot={mobileCameraSlot} />}
+                {!wrappedCreatorPage && <FinalPairings/>}
                 <button id="clearWeekButton" className="button secondary" type="button">Limpiar semana</button>
               </div>
             </div>

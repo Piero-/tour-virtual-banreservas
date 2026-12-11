@@ -1550,10 +1550,12 @@ function createTiebreakControl(week, teamId) {
 
 function updateTeamGolfScore(week, teamId, rawScore, options = {}) {
   if (!requireAdmin()) return;
+  const cut=getFinalFrontCut(week);
+  if(cut&&!cut.qualified.includes(teamId)){showToast("Este equipo no pasó el corte del Front 9.","error");return;}
   const score = normalizeGolfScore(rawScore);
   preserveRecordedHoles(week,teamId);
   if (week.ocrCards) delete week.ocrCards[teamId];
-  if (week.finalCards) delete week.finalCards[teamId];
+  if (week.finalCards?.[teamId]) { delete week.finalCards[teamId].back;if(!week.finalCards[teamId].front)delete week.finalCards[teamId]; }
   week.scores = week.scores || {};
   week.scoreTiebreaks = week.scoreTiebreaks || {};
   if (score) {
@@ -1679,6 +1681,38 @@ function planFinalScorecardImport(week, entries) {
   }
   return {entries:full,parts,pending};
 }
+
+function finalFrontCut(week, teams, overallIds) {
+  const parts=normalizeFinalCards(week.finalCards);
+  if(!teams.length||teams.some(team=>!parts[team.id]?.front))return null;
+  const overall=new Map(overallIds.map((id,i)=>[id,i+1]));
+  const rows=teams.map(team=>({id:team.id,name:team.name,score:parts[team.id].front.score,front:parts[team.id].front,overallPlace:overall.get(team.id)||999}));
+  rows.sort((a,b)=>{
+    const score=golfScoreSortValue(a.score)-golfScoreSortValue(b.score);if(score)return score;
+    for(const hole of [18,17,16]){const difference=a.front.holes[hole]-b.front.holes[hole];if(difference)return difference;}
+    const first=a.front.played,second=b.front.played;
+    if(first&&second&&JSON.stringify(first.map(pair=>pair[0]))===JSON.stringify(second.map(pair=>pair[0])))
+      for(let i=first.length-4;i>=0;i--){const difference=first[i][1]-second[i][1];if(difference)return difference;}
+    return a.overallPlace-b.overallPlace||a.id.localeCompare(b.id);
+  });
+  const ranked=rows.map(({front,...row},i)=>({...row,place:i+1,qualified:i<10}));
+  return {rows:ranked,qualified:ranked.slice(0,10).map(row=>row.id),pairs:Array.from({length:Math.ceil(Math.min(10,ranked.length)/2)},(_,i)=>ranked.slice(i*2,i*2+2)),
+    signature:JSON.stringify(ranked.map(row=>[row.id,row.score,parts[row.id].front.holes,parts[row.id].front.played||null,row.overallPlace]))};
+}
+
+function getFinalFrontCut(week) {
+  if(!isFinalsWeek(week))return null;
+  const teams=getActiveTeams();
+  const overall=[...teams].sort((a,b)=>teamTotal(b.id,state.weekLimit-1)-teamTotal(a.id,state.weekLimit-1)||a.name.localeCompare(b.name));
+  return finalFrontCut(week,teams,overall.map(team=>team.id));
+}
+
+window.getFinalPairingsContext = () => {
+  if(!isAdminMode())return null;
+  const week=getWeek(),cut=getFinalFrontCut(week);if(!cut)return null;
+  return {...cut,category:categoryLabel(),week:week.week,season:scorecardSeason(),
+    key:`tour-final-pairings:${appState.activeCategory}:${scorecardSeason()}:${week.week}`};
+};
 
 function normalizeRecordedHoleRows(saved, strict = false) {
   const entries = new Map((Array.isArray(saved) ? saved : []).filter(row => row && Number.isInteger(row.hole) && row.hole >= 1 && row.hole <= 18).map(row => [row.hole,row]));
@@ -1931,6 +1965,8 @@ function moveTeam(teamId, zoneType, placeIndex) {
   if (!requireAdmin()) return;
   if (!getActiveTeamIds().has(teamId)) return;
   const week = getWeek();
+  const cut=getFinalFrontCut(week);
+  if(zoneType==="place"&&cut&&!cut.qualified.includes(teamId)){showToast("Este equipo no pasó el corte del Front 9.","error");return;}
   const currentPlace = week.placements.indexOf(teamId);
   if (currentPlace !== -1) week.placements[currentPlace] = null;
 
@@ -1945,7 +1981,7 @@ function moveTeam(teamId, zoneType, placeIndex) {
   if (zoneType === "pool") {
     delete week.scores?.[teamId];
     delete week.ocrCards?.[teamId];
-    delete week.finalCards?.[teamId];
+    if(week.finalCards?.[teamId]){delete week.finalCards[teamId].back;if(!week.finalCards[teamId].front)delete week.finalCards[teamId];}
     delete week.scoreTiebreaks?.[teamId];
     pruneScoreTiebreaks(week);
   }
@@ -2038,6 +2074,7 @@ function renderPayments() {
   const visiblePaymentWeeks = visibleWeeks();
   const activeTeams = sortedTeamsForTables();
   const inscriptionPaid = activePaidSet(state.inscriptionPaidTeamIds);
+  const finalWeek=state.weeks[state.weekLimit-1],finalCut=finalWeek?getFinalFrontCut(finalWeek):null;
   els.showWeeksButton.disabled = !state.hiddenWeeks?.length;
 
   const header = `
@@ -2065,6 +2102,7 @@ function renderPayments() {
       const weeklyCells = visiblePaymentWeeks
         .map((week) => {
           const paid = activePaidSet(week.paidTeamIds).has(team.id);
+          if(isFinalsWeek(week)&&finalCut&&!finalCut.qualified.includes(team.id))return `<td><span class="final-missed-cut" title="No clasificó al Back 9">Sin corte</span></td>`;
           return `<td><input class="payment-check" type="checkbox" data-payment-type="week" data-week="${week.week}" data-team-id="${team.id}" ${
             paid ? "checked" : ""
           } aria-label="${escapeHtml(team.name)} pagó semana ${week.week}" /></td>`;
@@ -2086,6 +2124,7 @@ function renderPayments() {
     .join("");
 
   els.paymentTable.innerHTML = `${header}<tbody>${body}</tbody>`;
+  window.dispatchEvent(new CustomEvent("tour:final-cut-changed"));
   els.paymentTable.querySelectorAll(".payment-team-name").forEach(sizePaymentName);
   renderFinance();
 }
@@ -2712,6 +2751,7 @@ function handlePaymentChange(event) {
   } else {
     const week = state.weeks[Number(checkbox.dataset.week) - 1];
     if (!week) return;
+    const cut=getFinalFrontCut(week);if(cut&&!cut.qualified.includes(teamId))return;
     week.paidTeamIds = setPayment(week.paidTeamIds, teamId, checkbox.checked);
   }
 
@@ -2922,7 +2962,7 @@ window.getScorecardImportContext = () => {
   const season = scorecardSeason();
   return { category: appState.activeCategory, season, week: activeWeek, label: weekDisplayName(activeWeek),
     draftKey: `tour-scorecard-draft:${currentUser?.username || "admin"}:${appState.activeCategory}:${activeWeek}${season === ":" ? "" : ":" + season}`,
-    teams: structuredClone(getActiveTeams()), existing: Object.keys(week.scores || {}),isFinal:isFinalsWeek(week),finalCards:normalizeFinalCards(week.finalCards) };
+    teams: structuredClone(getActiveTeams()), existing: Object.keys(week.scores || {}),isFinal:isFinalsWeek(week),finalCards:normalizeFinalCards(week.finalCards),finalCut:getFinalFrontCut(week) };
 };
 
 window.notifyScorecardImportBusy = () => showToast("La importación de la otra semana todavía está en curso.", "error");
@@ -2936,6 +2976,21 @@ window.applyScorecardImport = (context, entries, ignored = 0, aliases = []) => {
   if(entries.some(entry=>!teamIds.has(entry.teamId)))throw new Error("Revisa el equipo de cada tarjeta.");
   const week = getWeek();
   const finalPlan=isFinalsWeek(week)?planFinalScorecardImport(week,entries):null;
+  const cut=finalPlan?getFinalFrontCut({...week,finalCards:finalPlan.parts}):null;
+  if(cut&&finalPlan){
+    const prior=getFinalFrontCut(week);
+    if(!prior||JSON.stringify(prior.qualified)!==JSON.stringify(cut.qualified)){
+      const rebuild=Object.entries(finalPlan.parts).filter(([id,parts])=>cut.qualified.includes(id)&&parts.front&&parts.back).flatMap(([teamId,parts])=>[{teamId,part:"front",...parts.front},{teamId,part:"back",...parts.back}]);
+      const merged=planFinalScorecardImport({finalCards:finalPlan.parts},rebuild);
+      finalPlan.entries=[...finalPlan.entries.filter(entry=>!rebuild.some(item=>item.teamId===entry.teamId)),...merged.entries];
+    }
+    finalPlan.entries=finalPlan.entries.filter(entry=>cut.qualified.includes(entry.teamId));
+  }
+  if(finalPlan&&!cut){
+    const fullIds=new Set(entries.filter(entry=>entry.part==="full").map(entry=>entry.teamId));
+    finalPlan.waitingCut=finalPlan.entries.filter(entry=>!fullIds.has(entry.teamId)).length;
+    finalPlan.entries=finalPlan.entries.filter(entry=>fullIds.has(entry.teamId));
+  }
   if(finalPlan)entries=finalPlan.entries;
   const ids = new Set();
   const results = entries.map(entry => {
@@ -2950,6 +3005,10 @@ window.applyScorecardImport = (context, entries, ignored = 0, aliases = []) => {
     return { teamId: entry.teamId, score, holes: { 16: holes[0], 17: holes[1], 18: holes[2] }, card };
   });
   if(finalPlan)week.finalCards=finalPlan.parts;
+  if(cut)for(const team of getActiveTeams())if(!cut.qualified.includes(team.id)){
+    delete week.scores?.[team.id];delete week.holeScores?.[team.id];delete week.ocrCards?.[team.id];delete week.scoreTiebreaks?.[team.id];
+  }
+  if(cut&&week.placements)week.placements=week.placements.map(id=>cut.qualified.includes(id)?id:null);
   for (const result of results) {
     const entry=entries.find(item=>item.teamId===result.teamId),recorded=importedRecordedHoles(week,entry);
     if(recorded)(week.holeRecords||={})[result.teamId]=recorded;
@@ -2968,6 +3027,7 @@ window.applyScorecardImport = (context, entries, ignored = 0, aliases = []) => {
   renderStandings();
   renderReport();
   const saved = saveState(true);
+  renderPayments();
   const token = adminToken;
   if (aliases.length) saved?.then(async ok => {
     if (!ok || token !== adminToken) return;
@@ -2976,7 +3036,7 @@ window.applyScorecardImport = (context, entries, ignored = 0, aliases = []) => {
     if (response.status === 409 && token === adminToken) response = await window.requestScorecardAliases(context, "POST", body);
     if (!response.ok) throw new Error(`Alias save failed: ${response.status}`);
   }).catch(error => console.warn("No se pudieron guardar los aliases OCR", error));
-  const message = `${results.length} ${results.length === 1 ? "equipo subido" : "equipos subidos"}${finalPlan?.pending?` · ${finalPlan.pending} pendiente(s) de la otra mitad`:""} · ${ignored} ${ignored === 1 ? "score ignorado" : "scores ignorados"}`;
+  const message = `${results.length} ${results.length === 1 ? "equipo subido" : "equipos subidos"}${finalPlan?.pending?` · ${finalPlan.pending} pendiente(s) de la otra mitad`:""}${finalPlan?.waitingCut?` · ${finalPlan.waitingCut} pendiente(s) del corte Front 9`:""} · ${ignored} ${ignored === 1 ? "score ignorado" : "scores ignorados"}`;
   showToast(message);
   return message;
 };

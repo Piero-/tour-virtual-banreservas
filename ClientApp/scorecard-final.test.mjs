@@ -44,7 +44,7 @@ test('Vision supports front-only and back-only tables without shifting actual ho
 });
 test('Import bridge saves a pending half, survives reload, then assigns the combined result and all holes',()=>{
  const c=domain(),week={scores:{},holeScores:{},ocrCards:{},holeRecords:{}};
- Object.assign(c,{window:{},HOLE_OPTIONS:Array.from({length:13},(_,i)=>({value:i-3})),requireAdmin:()=>true,appState:{activeCategory:'A'},activeWeek:6,scorecardSeason:()=>':',getWeek:()=>week,getActiveTeams:()=>[{id:'a'}],isFinalsWeek:()=>true,pruneScoreTiebreaks:()=>{},syncPlacementsFromScores:()=>{},renderPool:()=>{},renderPlacements:()=>{},renderStandings:()=>{},renderReport:()=>{},saveState:()=>null,adminToken:'test',showToast:()=>{}});
+ Object.assign(c,{window:{},HOLE_OPTIONS:Array.from({length:13},(_,i)=>({value:i-3})),requireAdmin:()=>true,appState:{activeCategory:'A'},activeWeek:6,scorecardSeason:()=>':',getWeek:()=>week,getActiveTeams:()=>[{id:'a'}],isFinalsWeek:()=>true,getFinalFrontCut:()=>({qualified:['a']}),renderPayments:()=>{},pruneScoreTiebreaks:()=>{},syncPlacementsFromScores:()=>{},renderPool:()=>{},renderPlacements:()=>{},renderStandings:()=>{},renderReport:()=>{},saveState:()=>null,adminToken:'test',showToast:()=>{}});
  for(const name of ['recordedRowsFromOcr','normalizeHoleRecordMap','teamRecordedHoles','importedRecordedHoles','syncRecordedTiebreakHoles']){const start=code.indexOf(`function ${name}(`);vm.runInContext(code.slice(start,code.indexOf('\n}',start)+2),c);}
  const start=code.indexOf('window.applyScorecardImport =');vm.runInContext(code.slice(start,code.indexOf('\n};',start)+3),c);
  const context={category:'A',week:6,season:':'};
