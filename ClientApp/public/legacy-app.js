@@ -140,6 +140,7 @@ function normalizeCategoryState(saved = {}) {
       scores: normalizeScores(savedWeek.scores),
       holeScores: normalizeHoleScores(savedWeek.holeScores),
       ocrCards: normalizeOcrCards(savedWeek.ocrCards),
+      finalCards: normalizeFinalCards(savedWeek.finalCards),
       holeRecords: normalizeHoleRecordMap(savedWeek.holeRecords, savedWeek.ocrCards, savedWeek.scores),
       scoreTiebreaks: normalizeScoreTiebreaks(savedWeek.scoreTiebreaks),
     };
@@ -1552,6 +1553,7 @@ function updateTeamGolfScore(week, teamId, rawScore, options = {}) {
   const score = normalizeGolfScore(rawScore);
   preserveRecordedHoles(week,teamId);
   if (week.ocrCards) delete week.ocrCards[teamId];
+  if (week.finalCards) delete week.finalCards[teamId];
   week.scores = week.scores || {};
   week.scoreTiebreaks = week.scoreTiebreaks || {};
   if (score) {
@@ -1635,6 +1637,47 @@ function normalizeOcrCards(saved) {
     }));
     return [[id, { score, played: played.map(pair => [...pair]), ...(Object.keys(strokes).length ? {strokes} : {}) }]];
   }));
+}
+
+function normalizeFinalCards(saved) {
+  return Object.fromEntries(Object.entries(saved||{}).flatMap(([teamId,parts])=>{
+    const clean={};
+    for(const part of ["front","back"]){
+      const entry=parts?.[part],score=normalizeGolfScore(entry?.score);
+      const validHole=value=>Number.isInteger(value)&&value>=-3&&value<=9;
+      if(!score||![16,17,18].every(hole=>validHole(entry.holes?.[hole])))continue;
+      const card=normalizeOcrCards({a:entry}).a;
+      clean[part]={score,holes:{16:entry.holes[16],17:entry.holes[17],18:entry.holes[18]},
+        ...(card?{played:card.played,strokes:card.strokes}:{}),
+        ...(Array.isArray(entry.readings)?{readings:normalizeRecordedHoleRows(entry.readings).filter(row=>part==="front"?row.hole<=9:row.hole>=10)}:{})};
+    }
+    return Object.keys(clean).length?[[teamId,clean]]:[];
+  }));
+}
+
+function planFinalScorecardImport(week, entries) {
+  const parts=normalizeFinalCards(week.finalCards),seen=new Map(),full=[],changed=new Set();
+  for(const entry of entries){
+    const part=entry.part||"full",prior=seen.get(entry.teamId)||new Set();
+    if(!["front","back","full"].includes(part)||prior.has(part)||prior.has("full")||part==="full"&&prior.size)throw new Error("Hay dos tarjetas para el mismo tramo del equipo.");
+    prior.add(part);seen.set(entry.teamId,prior);
+    if(part==="full"){full.push(entry);delete parts[entry.teamId];continue;}
+    const normalized=normalizeFinalCards({[entry.teamId]:{[part]:entry}})[entry.teamId]?.[part];
+    if(!normalized)throw new Error("Revisa el score y los tres hoyos de la tarjeta parcial.");
+    if(entry.played?.some(([hole])=>part==="front"?hole>9:hole<10))throw new Error("Los hoyos leídos no corresponden al tramo seleccionado.");
+    (parts[entry.teamId]||={})[part]=normalized;changed.add(entry.teamId);
+  }
+  let pending=0;
+  for(const teamId of changed){
+    const {front,back}=parts[teamId];
+    if(!front||!back){pending++;continue;}
+    const value=golfScoreSortValue(front.score)+golfScoreSortValue(back.score);
+    const score=value===0?"E":value>0?`+${value}`:String(value);
+    const played=front.played&&back.played?[...front.played,...back.played]:undefined;
+    const readings=[...(front.readings||[]),...(back.readings||[])];
+    full.push({teamId,score,holes:back.holes,played,strokes:{...front.strokes,...back.strokes},...(readings.length?{readings}:{})});
+  }
+  return {entries:full,parts,pending};
 }
 
 function normalizeRecordedHoleRows(saved, strict = false) {
@@ -1902,6 +1945,7 @@ function moveTeam(teamId, zoneType, placeIndex) {
   if (zoneType === "pool") {
     delete week.scores?.[teamId];
     delete week.ocrCards?.[teamId];
+    delete week.finalCards?.[teamId];
     delete week.scoreTiebreaks?.[teamId];
     pruneScoreTiebreaks(week);
   }
@@ -2878,7 +2922,7 @@ window.getScorecardImportContext = () => {
   const season = scorecardSeason();
   return { category: appState.activeCategory, season, week: activeWeek, label: weekDisplayName(activeWeek),
     draftKey: `tour-scorecard-draft:${currentUser?.username || "admin"}:${appState.activeCategory}:${activeWeek}${season === ":" ? "" : ":" + season}`,
-    teams: structuredClone(getActiveTeams()), existing: Object.keys(week.scores || {}) };
+    teams: structuredClone(getActiveTeams()), existing: Object.keys(week.scores || {}),isFinal:isFinalsWeek(week),finalCards:normalizeFinalCards(week.finalCards) };
 };
 
 window.notifyScorecardImportBusy = () => showToast("La importación de la otra semana todavía está en curso.", "error");
@@ -2889,6 +2933,10 @@ window.applyScorecardImport = (context, entries, ignored = 0, aliases = []) => {
     throw new Error("Cambió la semana, categoría o temporada. Vuelve a abrir la importación.");
   }
   const teamIds = new Set(getActiveTeams().map(team => team.id));
+  if(entries.some(entry=>!teamIds.has(entry.teamId)))throw new Error("Revisa el equipo de cada tarjeta.");
+  const week = getWeek();
+  const finalPlan=isFinalsWeek(week)?planFinalScorecardImport(week,entries):null;
+  if(finalPlan)entries=finalPlan.entries;
   const ids = new Set();
   const results = entries.map(entry => {
     const score = normalizeGolfScore(entry.score);
@@ -2901,7 +2949,7 @@ window.applyScorecardImport = (context, entries, ignored = 0, aliases = []) => {
     const card = normalizeOcrCards({ [entry.teamId]: { score, played: entry.played, strokes: entry.strokes } })[entry.teamId];
     return { teamId: entry.teamId, score, holes: { 16: holes[0], 17: holes[1], 18: holes[2] }, card };
   });
-  const week = getWeek();
+  if(finalPlan)week.finalCards=finalPlan.parts;
   for (const result of results) {
     const entry=entries.find(item=>item.teamId===result.teamId),recorded=importedRecordedHoles(week,entry);
     if(recorded)(week.holeRecords||={})[result.teamId]=recorded;
@@ -2923,12 +2971,12 @@ window.applyScorecardImport = (context, entries, ignored = 0, aliases = []) => {
   const token = adminToken;
   if (aliases.length) saved?.then(async ok => {
     if (!ok || token !== adminToken) return;
-    const body = { aliases: aliases.filter(alias => ids.has(alias.teamId)) };
+    const body = { aliases: aliases.filter(alias => ids.has(alias.teamId)||finalPlan?.parts[alias.teamId]) };
     let response = await window.requestScorecardAliases(context, "POST", body);
     if (response.status === 409 && token === adminToken) response = await window.requestScorecardAliases(context, "POST", body);
     if (!response.ok) throw new Error(`Alias save failed: ${response.status}`);
   }).catch(error => console.warn("No se pudieron guardar los aliases OCR", error));
-  const message = `${results.length} ${results.length === 1 ? "equipo subido" : "equipos subidos"} · ${ignored} ${ignored === 1 ? "score ignorado" : "scores ignorados"}`;
+  const message = `${results.length} ${results.length === 1 ? "equipo subido" : "equipos subidos"}${finalPlan?.pending?` · ${finalPlan.pending} pendiente(s) de la otra mitad`:""} · ${ignored} ${ignored === 1 ? "score ignorado" : "scores ignorados"}`;
   showToast(message);
   return message;
 };
@@ -2940,6 +2988,7 @@ els.clearWeekButton.addEventListener("click", () => {
   getWeek().scores = {};
   getWeek().holeScores = {};
   getWeek().ocrCards = {};
+  getWeek().finalCards = {};
   getWeek().holeRecords = {};
   getWeek().scoreTiebreaks = {};
   renderPool();

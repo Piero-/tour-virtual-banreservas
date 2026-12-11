@@ -5,6 +5,7 @@ import { focusScorecardImage, refineScorecardGrid, readScrambleAtlas, recognizeS
 import { bindPhotoImportEvents } from "./photo-import-events";
 import { readVisionPhoto, visionValidationMessage } from "./scorecard-vision";
 import { PHOTO_ACCEPT, MAX_PHOTO_BYTES, isSupportedPhoto, supportedPhotoMime, normalizeMobilePhoto } from "./mobile-photo.js";
+import {finalCardPart,scorecardDuplicateTeams} from "./scorecard-final.js";
 
 const holeOptions = [...Array.from({ length: 7 }, (_, i) => [9 - i, `+${9 - i}`]), [2, "D. Bogey (+2)"], [1, "Bogey (+1)"], [0, "Par (E)"], [-1, "Birdie (-1)"], [-2, "Eagle (-2)"], [-3, "Albatross (-3)"]];
 const holes = [16, 17, 18];
@@ -297,7 +298,7 @@ export default function ScorecardImport({ mobileCameraSlot }) {
   }
   const update = (id, patch) => setEntries(items => items.map(item => item.id === id ? { ...item, ...patch } : item));
   const complete = entry => entry.teamId && /^(?:E|[+-]?\d{1,2})$/i.test(entry.score.trim()) && holes.every(hole => Number.isInteger(entry.holes[hole]));
-  const duplicates = new Set(entries.filter((entry, i) => entry.teamId && entries.some((other, j) => i !== j && other.teamId === entry.teamId)).map(entry => entry.teamId));
+  const duplicates = scorecardDuplicateTeams(entries,context?.isFinal);
   const readyEntries = entries.filter(entry => complete(entry) && !duplicates.has(entry.teamId));
   function apply(batch, bulk = false) {
     if (!batch.length) return;
@@ -313,13 +314,13 @@ export default function ScorecardImport({ mobileCameraSlot }) {
         else if (prior && prior.teamId !== alias.teamId) messagesByKey.set(alias.key, null);
       }
       const aliases = [...messagesByKey.values()].filter(Boolean);
-      const message = window.applyScorecardImport(context, batch.map(({ teamId, score, holes, result }) => ({ teamId, score, holes,
+      const message = window.applyScorecardImport(context, batch.map(entry => { const { teamId, score, holes, result }=entry;return { teamId, score, holes,part:context.isFinal?finalCardPart(entry):'full',
         readings: result.holeReadings,
         strokes: !result.issue && score === result.score && [16,17,18].every(hole => holes[hole] === result.holes[hole]) ? result.strokes : undefined,
-        played: !result.issue && score === result.score && [16,17,18].every(hole => holes[hole] === result.holes[hole]) ? result.played : undefined })), bulk ? entries.length - batch.length : 0, aliases);
+        played: !result.issue && score === result.score && [16,17,18].every(hole => holes[hole] === result.holes[hole]) ? result.played : undefined };}), bulk ? entries.length - batch.length : 0, aliases);
       const savedIds = new Set(batch.map(entry => entry.id));
       setEntries(items => items.filter(item => !savedIds.has(item.id)));
-      setContext(previous => ({ ...previous, existing: [...new Set([...previous.existing, ...batch.map(entry => entry.teamId)])] }));
+      setContext(window.getScorecardImportContext()||context);
       setError("");
       if (batch.length === entries.length && !running.current) dialog.current.close();
       else {
@@ -371,11 +372,18 @@ export default function ScorecardImport({ mobileCameraSlot }) {
         <progress max={100} value={progress ?? undefined} aria-label="Progreso de lectura de la foto" />
       </div>}
       {error && <p className="scorecard-error" role="alert">{error}</p>}
+      {context?.isFinal&&Object.entries(context.finalCards||{}).filter(([,parts])=>!parts.front||!parts.back).map(([teamId,parts])=>{
+        const team=context.teams.find(item=>item.id===teamId);if(!team)return null;
+        return <p className="scorecard-final-pending" role="status" key={teamId}><strong>{team.name}</strong> · {parts.front?'Front 9':'Back 9'} guardado ({(parts.front||parts.back).score}). Falta {parts.front?'Back 9':'Front 9'}.</p>;
+      })}
       {entries.map(entry => {
         const ready = readyEntries.includes(entry);
         const team = context.teams.find(team => team.id === entry.teamId);
         const alreadySaved = team && context.existing.includes(team.id);
         const duplicated = team && duplicates.has(team.id);
+        const part=context.isFinal?finalCardPart(entry):'full';
+        const savedParts=team&&context.finalCards?.[team.id];
+        const hasOtherHalf=savedParts?.[part==='front'?'back':'front']||readyEntries.some(other=>other.id!==entry.id&&other.teamId===entry.teamId&&finalCardPart(other)===(part==='front'?'back':'front'));
         const summary = ready && (entry.reviewed || (entry.match && !entry.result.issue)) && !entry.editing;
         return <section className={`scorecard-result ${summary ? "is-confirmed" : "needs-review"}`} key={entry.id}>
         {summary ? <strong className="scorecard-total" aria-label={`Score: ${entry.score}`}>{entry.score}</strong> :
@@ -401,7 +409,8 @@ export default function ScorecardImport({ mobileCameraSlot }) {
         {!summary && entry.result.names?.length > 0 && <p className="scorecard-player-names">{entry.result.names.join(" · ")}</p>}
         {!summary && !entry.teamId && <p className="scorecard-error">Confirma a qué equipo pertenece esta tarjeta.</p>}
         {!summary && entry.result.issue && <p className="scorecard-error">{entry.result.issue}</p>}
-        {(duplicated || alreadySaved) && <p className="scorecard-error scorecard-duplicate-note"><strong>{team.name} ya está registrado.</strong>{duplicated ? " Hay otra tarjeta para este equipo." : " Subirlo reemplazará el score de esta semana."}</p>}
+        {context.isFinal&&<label className="scorecard-final-part">Tarjeta<select aria-label="Tramo de la final" value={part} onChange={event=>update(entry.id,{part:event.target.value})}><option value="front">Front 9 · hoyos 1–9</option><option value="back">Back 9 · hoyos 10–18</option><option value="full">Ronda completa</option></select>{part!=='full'&&<small>{hasOtherHalf?'Se sumará a la otra mitad del equipo.':'Se guardará hasta recibir la otra mitad.'}</small>}</label>}
+        {(duplicated || alreadySaved) && <p className="scorecard-error scorecard-duplicate-note"><strong>{team.name} ya está registrado.</strong>{duplicated ? " Hay otra tarjeta para este mismo tramo." : part==='full'?" Subirlo reemplazará el score de esta semana.":" Se actualizará este tramo de la final."}</p>}
         {summary ? <dl className="scorecard-preview-values">
           {holes.map(hole => <div key={hole}><dt>{holeLabels[hole]}</dt><dd>{holeOptions.find(([value]) => value === entry.holes[hole])?.[1]}</dd></div>)}
         </dl> : <>

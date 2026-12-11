@@ -60,6 +60,10 @@ public sealed class ScorecardVision(IHttpClientFactory clients, IConfiguration c
                 White cells are not automatically par or skipped. Read their printed strokes too.
                 Hole 9 is immediately BEFORE OUT; hole 18 is immediately BEFORE IN. Do not omit either.
                 Align each stroke with its numbered hole heading; OUT/IN are subtotals, never hole entries.
+                A final round may be photographed as separate Front 9 and Back 9 scorecards.
+                For a nine-hole table, align using the printed hole headings: 1..9 or 10..18.
+                Keep eighteen slots: absent holes and pars are null. Never shift holes 10..18 into slots 1..9.
+                Read totals for this photographed card only, never combine it with another card or the sidebar.
                 Check every numbered column against the repeated teammate rows before returning the reading.
                 Read white digits in red, blue, gold or black cells as strokes, not score deltas.
                 Copy printed OUT, IN, gross and signed relative total; null when absent or illegible.
