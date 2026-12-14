@@ -128,7 +128,7 @@ export default function App() {
       const { downloadSeasonPdf } = await import("./season-pdf");
       return downloadSeasonPdf(archive);
     };
-    script.src = "/legacy-app.js?v=20261211-final-front-cut";
+    script.src = "/legacy-app.js?v=20261213-final-payment-cut";
     script.async = false;
     document.body.appendChild(script);
   }, [ready, intelligencePage, wrappedPublicPage]);

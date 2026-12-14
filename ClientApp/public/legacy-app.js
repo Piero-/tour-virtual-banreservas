@@ -208,7 +208,7 @@ function normalizeFinance(saved = {}) {
     conceptOrder: Array.isArray(saved?.conceptOrder) ? [...new Set(saved.conceptOrder.filter(value => typeof value === "string"))].slice(0, 30) : [] };
 }
 
-function buildPaymentLedger(category) {
+function buildPaymentLedger(category, finalQualifiedTeamIds = null) {
   const finance = normalizeFinance(category.finance);
   const activeIds = new Set(category.teams.slice(0, category.teamCount).map(team => team.id));
   const countPaid = ids => new Set((ids || []).filter(id => activeIds.has(id))).size;
@@ -221,7 +221,8 @@ function buildPaymentLedger(category) {
   let receipts = balance, totalExpenses = 0, totalTransfers = 0, totalFees = 0, totalInstant = 0, instantCount = 0;
   const rows = category.weeks.slice(0, category.weekLimit).map((week, index) => {
     const number = index + 1;
-    const income = moneyCents(countPaid(week.paidTeamIds) * (number === category.weekLimit ? category.finalWeekFee : REGULAR_WEEK_FEE_DOP));
+    const paidIds=number===category.weekLimit&&Array.isArray(finalQualifiedTeamIds)?(week.paidTeamIds||[]).filter(id=>finalQualifiedTeamIds.includes(id)):week.paidTeamIds;
+    const income = moneyCents(countPaid(paidIds) * (number === category.weekLimit ? category.finalWeekFee : REGULAR_WEEK_FEE_DOP));
     const receivableIncome = finance.receivables.filter(entry => entry.paidWeek === number).reduce((sum, entry) => sum + moneyCents(entry.amount), 0);
     const legacyTransfer = Object.hasOwn(finance.transfers, number);
     const poolPaid = legacyTransfer || Object.hasOwn(finance.poolTransfers, number);
@@ -820,7 +821,13 @@ function weekFee(week) {
 }
 
 function paidCountForWeek(week) {
-  return activePaidSet(week.paidTeamIds).size;
+  const paid=activePaidSet(week.paidTeamIds),cut=getFinalFrontCut(week);
+  return isFinalsWeek(week)?[...paid].filter(id=>cut?.qualified.includes(id)).length:paid.size;
+}
+
+function buildCurrentPaymentLedger() {
+  const finalWeek=state.weeks[state.weekLimit-1],cut=finalWeek?getFinalFrontCut(finalWeek):null;
+  return buildPaymentLedger(state,cut?.qualified??[]);
 }
 
 function inscriptionPaidCount() {
@@ -2061,12 +2068,14 @@ function renderReport() {
 window.getPaymentImageData = () => {
   if (!requireAdmin()) return null;
   const week = getWeek();
+  const final=isFinalsWeek(week),cut=getFinalFrontCut(week);
   const inscription = activePaidSet(state.inscriptionPaidTeamIds);
   const paid = activePaidSet(week.paidTeamIds);
   return { category: categoryLabel(), weekLabel: weekDisplayName(week),
     inscriptionFee: formatDop(INSCRIPTION_FEE_DOP), weekFee: formatDop(weekFee(week)),
     teams: sortedTeamsForTables().map(team => ({ name: team.name, paymentName: team.paymentName || "",
-      inscriptionPaid: inscription.has(team.id), weekPaid: paid.has(team.id) })) };
+      inscriptionPaid: inscription.has(team.id), weekPaid: paid.has(team.id)&&(!final||Boolean(cut?.qualified.includes(team.id))),
+      ...(final&&(!cut||!cut.qualified.includes(team.id))?{weekEligible:false,weekPaymentLabel:cut?"Sin corte":"Pendiente"}:{}) })) };
 };
 window.notifyPaymentImage = (message, error = false) => showToast(message, error ? "error" : undefined);
 
@@ -2102,6 +2111,7 @@ function renderPayments() {
       const weeklyCells = visiblePaymentWeeks
         .map((week) => {
           const paid = activePaidSet(week.paidTeamIds).has(team.id);
+          if(isFinalsWeek(week)&&!finalCut)return `<td><span class="final-missed-cut" title="El pago se habilitará al completar todos los Front 9">Corte pendiente</span></td>`;
           if(isFinalsWeek(week)&&finalCut&&!finalCut.qualified.includes(team.id))return `<td><span class="final-missed-cut" title="No clasificó al Back 9">Sin corte</span></td>`;
           return `<td><input class="payment-check" type="checkbox" data-payment-type="week" data-week="${week.week}" data-team-id="${team.id}" ${
             paid ? "checked" : ""
@@ -2135,7 +2145,7 @@ function renderFinance() {
   if (!summary || !table) return;
   state.finance = normalizeFinance(state.finance);
   document.querySelector("#weeklyExpenseInput").value = state.finance.weeklyExpense;
-  const ledger = buildPaymentLedger(state);
+  const ledger = buildCurrentPaymentLedger();
   renderReceivables(ledger);
   const money = cents => `DOP ${((cents || 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const balanceTotal = document.querySelector("#paymentBalanceTotal");
@@ -2174,7 +2184,7 @@ function renderFinance() {
     button.title = `${weekDisplayName(activeWeek)} · ${money(amount)}`;
     button.disabled = !activeRow || (!paid && amount <= 0);
   }
-  const weeklyGoal = moneyCents(state.teamCount * activeFee);
+  const weeklyGoal = moneyCents((activeWeek===state.weekLimit?(getFinalFrontCut(state.weeks[state.weekLimit-1])?.qualified.length??Math.min(10,state.teamCount)):state.teamCount) * activeFee);
   const inscriptionReceived = ledger.inscription + ledger.reserveReceived;
   const inscriptionGoal = moneyCents(state.teamCount * INSCRIPTION_FEE_DOP);
   const progress = (label, received, goal, showBar = true) => {
@@ -2451,7 +2461,7 @@ document.querySelector("#weeklyTransferActions")?.addEventListener("click", even
   const button = event.target.closest("[data-transfer-kind]");
   if (!button || !requireAdmin()) return;
   const week = activeWeek;
-  const row = buildPaymentLedger(state).rows[week - 1];
+  const row = buildCurrentPaymentLedger().rows[week - 1];
   if (!row) return;
   const pool = button.dataset.transferKind === "pool";
   const paid = pool ? row.poolPaid : row.expensePaid;
@@ -2751,7 +2761,8 @@ function handlePaymentChange(event) {
   } else {
     const week = state.weeks[Number(checkbox.dataset.week) - 1];
     if (!week) return;
-    const cut=getFinalFrontCut(week);if(cut&&!cut.qualified.includes(teamId))return;
+    const cut=getFinalFrontCut(week);
+    if(isFinalsWeek(week)&&(!cut||!cut.qualified.includes(teamId))){renderPayments();showToast(cut?"Este equipo no pasó el corte. No debe pagar la final.":"Completa el Front 9 de todos los equipos para habilitar el pago de la final.","error");return;}
     week.paidTeamIds = setPayment(week.paidTeamIds, teamId, checkbox.checked);
   }
 

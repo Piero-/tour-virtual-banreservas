@@ -16,11 +16,16 @@ test('long names wrap without dropping letters or exceeding the available width'
   assert.equal(lines.join('').replace(/\s/g,''),text.replace(/\s/g,''));
  }
 });
+
+test('Final teams outside the cut export a label instead of a payment checkbox',()=>{
+ const rows=paymentImageRows({teams:[{name:'Clasificado',weekPaid:true},{name:'Eliminado',weekEligible:false,weekPaymentLabel:'Sin corte'},{name:'Pendiente',weekEligible:false,weekPaymentLabel:'Pendiente'}]});
+ assert.equal(rows[0].weekEligible,undefined);assert.equal(rows[1].weekEligible,false);assert.equal(rows[1].weekPaymentLabel,'Sin corte');assert.equal(rows[2].weekPaymentLabel,'Pendiente');
+});
 test('export snapshot uses active week even when hidden and excludes all account information',()=>{
  const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
  const start=source.indexOf('window.getPaymentImageData =');
  const week={week:2,paidTeamIds:['a']};
- const context=vm.createContext({window:{},requireAdmin:()=>true,getWeek:()=>week,
+ const context=vm.createContext({window:{},requireAdmin:()=>true,getWeek:()=>week,isFinalsWeek:()=>false,getFinalFrontCut:()=>null,
   state:{inscriptionPaidTeamIds:['b'],hiddenWeeks:[2],finance:{balance:999999}},activePaidSet:ids=>new Set(ids),
   categoryLabel:()=>'A, B y C',weekDisplayName:w=>'Semana '+w.week,INSCRIPTION_FEE_DOP:18000,
   formatDop:value=>'DOP '+value,weekFee:()=>6000,

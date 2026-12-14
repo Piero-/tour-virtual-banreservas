@@ -15,6 +15,16 @@ function category() {
     weeks: [{ paidTeamIds: ['a'] }, { paidTeamIds: [] }],
     finance: { weeklyExpense: 1000, expenses: {}, transfers: {} } };
 }
+
+test('Only qualified teams contribute final fees; regular payments and saved audit data remain intact',()=>{
+  const state=category();state.teams=Array.from({length:14},(_,i)=>({id:'t'+i}));state.teamCount=14;
+  const ids=state.teams.map(t=>t.id);state.weeks=[{paidTeamIds:[...ids]},{paidTeamIds:[...ids]}];state.inscriptionPaidTeamIds=[];
+  const cut=ids.slice(0,10),ledger=context.buildPaymentLedger(state,cut);
+  assert.equal(ledger.rows[0].income,14*6000*100);assert.equal(ledger.rows[1].income,10*9000*100);
+  assert.equal(state.weeks[1].paidTeamIds.length,14);
+  assert.equal(context.buildPaymentLedger(state,[]).rows[1].income,0);
+  assert.equal(context.buildPaymentLedger(state).rows[1].income,14*9000*100,'Historical ledger snapshots remain backward compatible');
+});
 test('Pool and expense transfers are independent and charge their own fees', () => {
   const state = category();
   state.finance.poolTransfers = { 1: 6000 };

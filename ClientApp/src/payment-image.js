@@ -2,6 +2,7 @@ export function paymentImageRows(data) {
   return (data.teams || []).slice(0, 20).map(team => ({
     name: String(team.name || ""), paymentName: String(team.paymentName || ""),
     inscriptionPaid: team.inscriptionPaid === true, weekPaid: team.weekPaid === true,
+    ...(team.weekEligible===false?{weekEligible:false,weekPaymentLabel:team.weekPaymentLabel==='Pendiente'?'Pendiente':'Sin corte'}:{}),
   }));
 }
 
@@ -87,7 +88,8 @@ export async function createPaymentImage(data) {
       row.associated.forEach((line, i) => ctx.fillText(line, left + 8, top + 3 + i * 17));
     }
     checkbox(centers[0], y + row.height / 2, row.inscriptionPaid);
-    checkbox(centers[1], y + row.height / 2, row.weekPaid);
+    if(row.weekEligible===false){ctx.textAlign='center';ctx.fillStyle='#b8c9be';ctx.font=`600 11px ${font}`;ctx.fillText(row.weekPaymentLabel,centers[1],y+row.height/2-6);}
+    else checkbox(centers[1], y + row.height / 2, row.weekPaid);
     ctx.beginPath();ctx.moveTo(margin, y + row.height);ctx.lineTo(width - margin, y + row.height);
     ctx.strokeStyle = "#30463a";ctx.lineWidth = 1;ctx.stroke();
     y += row.height;
