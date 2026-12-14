@@ -33,7 +33,7 @@ export default function FinalPairings(){
     <dialog ref={dialog} className="hole-score-modal final-pairings-modal" aria-labelledby="finalPairingsTitle" onClose={()=>setData(null)}>
       {data&&<><header><div><small>GRAN FINAL · BACK 9</small><h2 id="finalPairingsTitle">Duplas de la final</h2><p>Top {data.qualified.length} · Categoría {data.category}</p></div><button type="button" className="icon-button" aria-label="Cerrar duplas" title="Cerrar" onClick={()=>dialog.current.close()}><X size={18}/></button></header>
       <ol className="final-pairings-list">{data.pairs.map((pair,i)=><li key={i}>{pair.map(team=><div key={team.id}><span>{team.place}º</span><strong>{team.name}</strong><b>{team.score}</b></div>)}{pair.length===1&&<small>Sin pareja</small>}</li>)}</ol>
-      {data.rows.length>data.qualified.length&&<p className="final-cut-caption">{data.rows.length-data.qualified.length} equipos fuera del corte</p>}
+      {data.eliminatedCount>0&&<p className="final-cut-caption">{data.eliminatedCount} equipos fuera del corte de la semana de doble puntos</p>}
       {notice&&<p role="status" className="final-cut-caption">{notice}</p>}
       <footer><button type="button" className="button primary" disabled={busy} onClick={copy}><Copy size={16}/>{busy?'Copiando…':'Copiar imagen'}</button></footer></>}
     </dialog>

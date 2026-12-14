@@ -1558,7 +1558,7 @@ function createTiebreakControl(week, teamId) {
 function updateTeamGolfScore(week, teamId, rawScore, options = {}) {
   if (!requireAdmin()) return;
   const cut=getFinalFrontCut(week);
-  if(cut&&!cut.qualified.includes(teamId)){showToast("Este equipo no pasó el corte del Front 9.","error");return;}
+  if(cut&&!cut.qualified.includes(teamId)){showToast("Este equipo no pasó el corte de la semana de doble puntos.","error");return;}
   const score = normalizeGolfScore(rawScore);
   preserveRecordedHoles(week,teamId);
   if (week.ocrCards) delete week.ocrCards[teamId];
@@ -1708,16 +1708,24 @@ function finalFrontCut(week, teams, overallIds) {
 }
 
 function getFinalFrontCut(week) {
-  if(!isFinalsWeek(week))return null;
+  if(!isFinalsWeek(week)||state.weekLimit<2)return null;
   const teams=getActiveTeams();
+  const cutoffWeek=state.weekLimit-1,qualifyingWeek=state.weeks[cutoffWeek-1];
+  if(!teams.length||!qualifyingWeek)return null;
+  const allScored=teams.every(team=>Boolean(normalizeGolfScore(qualifyingWeek.scores?.[team.id])));
+  if(!allScored&&overallCutoffWeek()<cutoffWeek)return null;
+  // Qualification uses only the overall before the final, never Front 9 scores.
   const overall=[...teams].sort((a,b)=>teamTotal(b.id,state.weekLimit-1)-teamTotal(a.id,state.weekLimit-1)||a.name.localeCompare(b.name));
-  return finalFrontCut(week,teams,overall.map(team=>team.id));
+  const rows=overall.map((team,i)=>({id:team.id,name:team.name,points:teamTotal(team.id,cutoffWeek),place:i+1,qualified:i<10}));
+  return {rows,qualified:rows.slice(0,10).map(team=>team.id),cutoffWeek,signature:JSON.stringify(rows.map(team=>[team.id,team.points]))};
 }
 
 window.getFinalPairingsContext = () => {
   if(!isAdminMode())return null;
   const week=getWeek(),cut=getFinalFrontCut(week);if(!cut)return null;
-  return {...cut,category:categoryLabel(),week:week.week,season:scorecardSeason(),
+  const pairings=finalFrontCut(week,getActiveTeams().filter(team=>cut.qualified.includes(team.id)),cut.rows.map(team=>team.id));
+  if(!pairings)return null;
+  return {...pairings,eliminatedCount:cut.rows.length-cut.qualified.length,category:categoryLabel(),week:week.week,season:scorecardSeason(),
     key:`tour-final-pairings:${appState.activeCategory}:${scorecardSeason()}:${week.week}`};
 };
 
@@ -1973,7 +1981,7 @@ function moveTeam(teamId, zoneType, placeIndex) {
   if (!getActiveTeamIds().has(teamId)) return;
   const week = getWeek();
   const cut=getFinalFrontCut(week);
-  if(zoneType==="place"&&cut&&!cut.qualified.includes(teamId)){showToast("Este equipo no pasó el corte del Front 9.","error");return;}
+  if(zoneType==="place"&&cut&&!cut.qualified.includes(teamId)){showToast("Este equipo no pasó el corte de la semana de doble puntos.","error");return;}
   const currentPlace = week.placements.indexOf(teamId);
   if (currentPlace !== -1) week.placements[currentPlace] = null;
 
@@ -2111,8 +2119,8 @@ function renderPayments() {
       const weeklyCells = visiblePaymentWeeks
         .map((week) => {
           const paid = activePaidSet(week.paidTeamIds).has(team.id);
-          if(isFinalsWeek(week)&&!finalCut)return `<td><span class="final-missed-cut" title="El pago se habilitará al completar todos los Front 9">Corte pendiente</span></td>`;
-          if(isFinalsWeek(week)&&finalCut&&!finalCut.qualified.includes(team.id))return `<td><span class="final-missed-cut" title="No clasificó al Back 9">Sin corte</span></td>`;
+          if(isFinalsWeek(week)&&!finalCut)return `<td><span class="final-missed-cut" title="El pago se habilitará al cerrar la semana de doble puntos">Corte pendiente</span></td>`;
+          if(isFinalsWeek(week)&&finalCut&&!finalCut.qualified.includes(team.id))return `<td><span class="final-missed-cut" title="No clasificó a la gran final">Sin corte</span></td>`;
           return `<td><input class="payment-check" type="checkbox" data-payment-type="week" data-week="${week.week}" data-team-id="${team.id}" ${
             paid ? "checked" : ""
           } aria-label="${escapeHtml(team.name)} pagó semana ${week.week}" /></td>`;
@@ -2762,7 +2770,7 @@ function handlePaymentChange(event) {
     const week = state.weeks[Number(checkbox.dataset.week) - 1];
     if (!week) return;
     const cut=getFinalFrontCut(week);
-    if(isFinalsWeek(week)&&(!cut||!cut.qualified.includes(teamId))){renderPayments();showToast(cut?"Este equipo no pasó el corte. No debe pagar la final.":"Completa el Front 9 de todos los equipos para habilitar el pago de la final.","error");return;}
+    if(isFinalsWeek(week)&&(!cut||!cut.qualified.includes(teamId))){renderPayments();showToast(cut?"Este equipo no pasó el corte. No debe pagar la final.":"El pago de la final se habilita al cerrar la semana de doble puntos.","error");return;}
     week.paidTeamIds = setPayment(week.paidTeamIds, teamId, checkbox.checked);
   }
 
@@ -2988,19 +2996,10 @@ window.applyScorecardImport = (context, entries, ignored = 0, aliases = []) => {
   const week = getWeek();
   const finalPlan=isFinalsWeek(week)?planFinalScorecardImport(week,entries):null;
   const cut=finalPlan?getFinalFrontCut({...week,finalCards:finalPlan.parts}):null;
+  if(finalPlan&&!cut)throw new Error("El corte de la final se confirma al cerrar la semana de doble puntos.");
+  if(cut&&entries.some(entry=>!cut.qualified.includes(entry.teamId)))throw new Error("Solo los Top 10 del overall al cerrar la semana de doble puntos juegan la final.");
   if(cut&&finalPlan){
-    const prior=getFinalFrontCut(week);
-    if(!prior||JSON.stringify(prior.qualified)!==JSON.stringify(cut.qualified)){
-      const rebuild=Object.entries(finalPlan.parts).filter(([id,parts])=>cut.qualified.includes(id)&&parts.front&&parts.back).flatMap(([teamId,parts])=>[{teamId,part:"front",...parts.front},{teamId,part:"back",...parts.back}]);
-      const merged=planFinalScorecardImport({finalCards:finalPlan.parts},rebuild);
-      finalPlan.entries=[...finalPlan.entries.filter(entry=>!rebuild.some(item=>item.teamId===entry.teamId)),...merged.entries];
-    }
     finalPlan.entries=finalPlan.entries.filter(entry=>cut.qualified.includes(entry.teamId));
-  }
-  if(finalPlan&&!cut){
-    const fullIds=new Set(entries.filter(entry=>entry.part==="full").map(entry=>entry.teamId));
-    finalPlan.waitingCut=finalPlan.entries.filter(entry=>!fullIds.has(entry.teamId)).length;
-    finalPlan.entries=finalPlan.entries.filter(entry=>fullIds.has(entry.teamId));
   }
   if(finalPlan)entries=finalPlan.entries;
   const ids = new Set();
@@ -3047,7 +3046,7 @@ window.applyScorecardImport = (context, entries, ignored = 0, aliases = []) => {
     if (response.status === 409 && token === adminToken) response = await window.requestScorecardAliases(context, "POST", body);
     if (!response.ok) throw new Error(`Alias save failed: ${response.status}`);
   }).catch(error => console.warn("No se pudieron guardar los aliases OCR", error));
-  const message = `${results.length} ${results.length === 1 ? "equipo subido" : "equipos subidos"}${finalPlan?.pending?` · ${finalPlan.pending} pendiente(s) de la otra mitad`:""}${finalPlan?.waitingCut?` · ${finalPlan.waitingCut} pendiente(s) del corte Front 9`:""} · ${ignored} ${ignored === 1 ? "score ignorado" : "scores ignorados"}`;
+  const message = `${results.length} ${results.length === 1 ? "equipo subido" : "equipos subidos"}${finalPlan?.pending?` · ${finalPlan.pending} pendiente(s) de la otra mitad`:""} · ${ignored} ${ignored === 1 ? "score ignorado" : "scores ignorados"}`;
   showToast(message);
   return message;
 };

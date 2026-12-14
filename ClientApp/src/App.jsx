@@ -128,7 +128,7 @@ export default function App() {
       const { downloadSeasonPdf } = await import("./season-pdf");
       return downloadSeasonPdf(archive);
     };
-    script.src = "/legacy-app.js?v=20261213-final-payment-cut";
+    script.src = "/legacy-app.js?v=20261213-double-week-qualification";
     script.async = false;
     document.body.appendChild(script);
   }, [ready, intelligencePage, wrappedPublicPage]);

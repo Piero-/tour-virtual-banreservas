@@ -297,7 +297,7 @@ export default function ScorecardImport({ mobileCameraSlot }) {
     } finally { setReadingClipboard(false); }
   }
   const update = (id, patch) => setEntries(items => items.map(item => item.id === id ? { ...item, ...patch } : item));
-  const complete = entry => entry.teamId && !(context?.finalCut&&finalCardPart(entry)!=='front'&&!context.finalCut.qualified.includes(entry.teamId)) && /^(?:E|[+-]?\d{1,2})$/i.test(entry.score.trim()) && holes.every(hole => Number.isInteger(entry.holes[hole]));
+  const complete = entry => entry.teamId && (!context?.isFinal||Boolean(context.finalCut?.qualified.includes(entry.teamId))) && /^(?:E|[+-]?\d{1,2})$/i.test(entry.score.trim()) && holes.every(hole => Number.isInteger(entry.holes[hole]));
   const duplicates = scorecardDuplicateTeams(entries,context?.isFinal);
   const readyEntries = entries.filter(entry => complete(entry) && !duplicates.has(entry.teamId));
   function apply(batch, bulk = false) {
@@ -372,6 +372,7 @@ export default function ScorecardImport({ mobileCameraSlot }) {
         <progress max={100} value={progress ?? undefined} aria-label="Progreso de lectura de la foto" />
       </div>}
       {error && <p className="scorecard-error" role="alert">{error}</p>}
+      {context?.isFinal&&!context.finalCut&&<p className="scorecard-error">El corte del overall se confirma al cerrar la semana de doble puntos. Después se habilita la importación de la final.</p>}
       {context?.isFinal&&Object.entries(context.finalCards||{}).filter(([,parts])=>!parts.front||!parts.back).map(([teamId,parts])=>{
         const team=context.teams.find(item=>item.id===teamId);if(!team)return null;
         return <p className="scorecard-final-pending" role="status" key={teamId}><strong>{team.name}</strong> · {parts.front?'Front 9':'Back 9'} guardado ({(parts.front||parts.back).score}). Falta {parts.front?'Back 9':'Front 9'}.</p>;
@@ -410,7 +411,7 @@ export default function ScorecardImport({ mobileCameraSlot }) {
         {!summary && entry.result.names?.length > 0 && <p className="scorecard-player-names">{entry.result.names.join(" · ")}</p>}
         {!summary && !entry.teamId && <p className="scorecard-error">Confirma a qué equipo pertenece esta tarjeta.</p>}
         {!summary && entry.result.issue && <p className="scorecard-error">{entry.result.issue}</p>}
-        {missedCut&&part!=='front'&&<p className="scorecard-error">{team.name} no pasó el corte del Front 9. Solo los Top 10 juegan el Back 9.</p>}
+        {missedCut&&<p className="scorecard-error">{team.name} no pasó el corte del overall tras la semana de doble puntos. Solo los Top 10 juegan la gran final.</p>}
         {context.isFinal&&<label className="scorecard-final-part">Tarjeta<select aria-label="Tramo de la final" value={part} onChange={event=>update(entry.id,{part:event.target.value})}><option value="front">Front 9 · hoyos 1–9</option><option value="back">Back 9 · hoyos 10–18</option><option value="full">Ronda completa</option></select>{part!=='full'&&<small>{hasOtherHalf?'Se sumará a la otra mitad del equipo.':'Se guardará hasta recibir la otra mitad.'}</small>}</label>}
         {(duplicated || alreadySaved) && <p className="scorecard-error scorecard-duplicate-note"><strong>{team.name} ya está registrado.</strong>{duplicated ? " Hay otra tarjeta para este mismo tramo." : part==='full'?" Subirlo reemplazará el score de esta semana.":" Se actualizará este tramo de la final."}</p>}
         {summary ? <dl className="scorecard-preview-values">
